@@ -63,7 +63,7 @@ NomadKey 采用 **4 文件解耦流水线架构**，将「通用编排与公开�
 
 | 变量名 | 默认值 | 用途与示例 |
 | :--- | :--- | :--- |
-| `PUBLIC_SYNC_PATHS` | `README.md` | 要公开的文件/目录白名单（逗号或换行分隔），支持 `源路径:目标路径` 重命名。<br>NomadKey 推荐：`README.md, LICENSE, CHANGELOG.md, docs/, spec/, sdk/`<br>自定义映射示例：`docs/PUBLIC_README.md:README.md, LICENSE` |
+| `PUBLIC_SYNC_PATHS` | `README.md` | 要公开的文件/目录白名单（逗号或换行分隔），支持 `源路径:目标路径` 重命名。<br>仅暴露文档/运行包（推荐）：`README.md, LICENSE, CHANGELOG.md, docs/`（配合纯编译 Release 产物 `nomadkey-<ver>-dist.tar.gz`，零源码泄露）<br>自定义映射示例：`docs/PUBLIC_README.md:README.md, LICENSE` |
 | `PUBLIC_SYNC_EXCLUDES` | 空 | 从同步目录中排除的 glob 规则，如 `docs/internal/*, *.draft.md` |
 | `PUBLIC_RELEASE_ASSET_GLOB` | `*`（全部产物） | 仅同步匹配的 Release 附件（逗号分隔），如 `*.tar.gz, *.exe, SHA256SUMS.txt` |
 | `PUBLIC_REPO_SUFFIX` | `_pub` | 目标公开仓库后缀（默认 `<源仓库名>_pub`） |
