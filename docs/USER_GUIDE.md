@@ -206,7 +206,7 @@ python run_local.py --mode dev
 ## 6. 第三方应用接入与联调
 
 NomadKey 采用冻结协议驱动设计，客户端无需引入闭源重型 SDK：
-- **5 分钟多语言接入教程**：请参阅 [`docs/QUICKSTART.md`](QUICKSTART.md)。
+- **完整多语言接入与离线授权指南**：请参阅 [`docs/INTEGRATION_AND_LICENSING.md`](INTEGRATION_AND_LICENSING.md)。
 - **开箱即用单文件套件**：
   - JS / TS / Electron / Node：[`sdk/js/nomadkey-client.mjs`](../sdk/js/nomadkey-client.mjs)（零依赖）
   - Go 1.21+：[`sdk/go/nomadkey.go`](../sdk/go/nomadkey.go)（纯标准库，零依赖）
@@ -219,7 +219,8 @@ NomadKey 采用冻结协议驱动设计，客户端无需引入闭源重型 SDK�
 
 ## 7. 生产部署与日常运维
 
-NomadKey 支持在 **Cloudflare Workers + D1** 与 **自建 Linux VPS（Docker Compose + SQLite + Caddy）** 之间自由部署和双向迁库：
+- **如果你直接下载 GitHub Releases 纯编译包（`nomadkey-<ver>-dist.tar.gz`，零源码、无需克隆仓库与 Python 脚本）**：请直接阅读专门的 **[Release 纯编译产物部署指南 (`docs/DEPLOY_FROM_RELEASE.md`)](DEPLOY_FROM_RELEASE.md)**（覆盖 Cloudflare Workers、Docker Compose + Caddy、Node 22 裸机 `systemd`、前后端分离与版本无损升级）。
+- **如果你在源码仓库中使用一键运维脚本部署**：NomadKey 支持在 **Cloudflare Workers + D1** 与 **自建 Linux VPS（Docker Compose + SQLite + Caddy）** 之间自由部署和双向迁库：
 
 ### 7.1 两种生产部署模式（默认非破坏性保护既有配置）
 - **方案 A：Cloudflare 单 Worker 一体化 + D1（推荐 · 零服务器运维，无需 Pages）**

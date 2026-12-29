@@ -78,10 +78,11 @@ nomadkey/
 
 ## 文档导航
 
+- **Release 纯编译包生产部署指南（零源码开箱部署）**：[`docs/DEPLOY_FROM_RELEASE.md`](docs/DEPLOY_FROM_RELEASE.md)（下载 `nomadkey-<ver>-dist.tar.gz` 后部署至 Cloudflare Workers / Docker Compose / Node 22 裸机 / 前后端分离与上线 5 步验收）
 - **完整技术架构与实现文档**：[`docs/TECHNICAL_ARCHITECTURE.md`](docs/TECHNICAL_ARCHITECTURE.md)（六边形分层、冷热分离 DB 直查、13 表 Schema、两阶段密钥轮换、原子履约、纵深安全与双栖运维）
 - **第三方应用接入与离线授权完整指南**：[`docs/INTEGRATION_AND_LICENSING.md`](docs/INTEGRATION_AND_LICENSING.md)（授权策略选型、7 步离线验签、JS/Rust/Go/Python 生产范例、续费/增购、Webhook 对接与上线验收清单）
 - **AI 辅助快速接入提示词手册**：[`docs/AI_INTEGRATION_PROMPTS.md`](docs/AI_INTEGRATION_PROMPTS.md)（按功能模块 / 一键全功能 / 8 大开发语言定制的开箱即用提示词，支持纯 OpenAPI 与可选单文件参考代码）
-- **5 分钟快速接入速查**：[`docs/QUICKSTART.md`](docs/QUICKSTART.md) · **可选单文件参考套件**：[`sdk/README.md`](sdk/README.md)
+- **可选单文件参考套件**：[`sdk/README.md`](sdk/README.md)（JS/TS、Go、Python、Rust 零锁定拷贝即用）
 - **完整软件使用说明**：[`docs/USER_GUIDE.md`](docs/USER_GUIDE.md)（涵盖本地启动、管理后台全模块操作、买家收银、自助换机、双栖部署与 FAQ）
 - **协议规范与 API 契约**：[`spec/PROTOCOL.md`](spec/PROTOCOL.md) · [`spec/openapi.yaml`](spec/openapi.yaml) · [`CHANGELOG.md`](CHANGELOG.md)
 
@@ -206,7 +207,7 @@ python deploy_server.py \
 
 ## 客户端零 SDK / 极简接入
 
-任意桌面端或终端应用只需 4 步即可接入 NomadKey，完整规范见 [`spec/PROTOCOL.md`](spec/PROTOCOL.md) 与 [`spec/openapi.yaml`](spec/openapi.yaml)；如需直接复制即用代码，请参阅 [`docs/QUICKSTART.md`](docs/QUICKSTART.md) 及 [`sdk/`](sdk/)（内置 JS/TS、Go、Python、Rust 实现）：
+任意桌面端或终端应用只需 4 步即可接入 NomadKey，完整规范见 [`spec/PROTOCOL.md`](spec/PROTOCOL.md) 与 [`spec/openapi.yaml`](spec/openapi.yaml)；如需多语言生产范例或直接复制即用代码，请参阅 [`docs/INTEGRATION_AND_LICENSING.md`](docs/INTEGRATION_AND_LICENSING.md)、[`docs/AI_INTEGRATION_PROMPTS.md`](docs/AI_INTEGRATION_PROMPTS.md) 及 [`sdk/`](sdk/)（内置 JS/TS、Go、Python、Rust 实现）：
 
 1. **编译期锚定公钥**：在管理后台注册应用后，将返回的 `APP_ID`、编译时间戳 `APP_BUILD_TS` 以及 `KEY_RING`（`kid -> 32字节原始 Ed25519 公钥`）硬编码进应用原生内核。
 2. **计算跨平台设备指纹**：按 `lowercase_hex(SHA-256(platform_machine_id + ":" + app_id))` 生成 64 位小写指纹（Windows 取 `MachineGuid`、macOS 取 `IOPlatformUUID`、Linux 取 `/etc/machine-id`）。
