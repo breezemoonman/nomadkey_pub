@@ -1,0 +1,348 @@
+{
+  "spec_version": "1.0",
+  "algorithm": "Ed25519",
+  "public_key_encoding": "raw_32bytes_base64url_nopad",
+  "grace_period_secs": 604800,
+  "fingerprint_vectors": [
+    {
+      "platform_machine_id": "7C9E6679-7425-40DE-944B-E07FC1F90AE7",
+      "app_id": "app_a",
+      "expected_device_hash": "61e69e34b730c5ab06a3f5bb1f1bacda51140417de6af1a971bd1d0029195ed8"
+    },
+    {
+      "platform_machine_id": "7C9E6679-7425-40DE-944B-E07FC1F90AE7",
+      "app_id": "app_b",
+      "expected_device_hash": "c4fde667f0c785e20618a99cff37b07755b816801089bad7a85f75e60f4c31d4"
+    }
+  ],
+  "key_rings": {
+    "app_a": {
+      "k1": "ebVWLo_mVPlAeLES6KmLp5AfhTrmlb7X4OORC60ElmQ",
+      "k2": "5_FioQvsVZr-oZXk3OhLaVaNXSywlj60RsBoXisX8vA"
+    },
+    "app_b": {
+      "k1": "C0eCPnEJXdWb54rCccV27zifh7ZFYasHz5pOvNAtIEE"
+    }
+  },
+  "release_key_rings": {
+    "app_a": {
+      "rel_c1": "1u7Ylj-LweItSzCWYpirh9BALvuFmc0cIOuH0diRlpo"
+    }
+  },
+  "cases": [
+    {
+      "id": "valid_active",
+      "description": "标准有效凭证，当前时间早于 exp 且未满 7 天续期提示阈值",
+      "verify_context": {
+        "key_ring_id": "app_a",
+        "app_id": "app_a",
+        "device_hash": "61e69e34b730c5ab06a3f5bb1f1bacda51140417de6af1a971bd1d0029195ed8",
+        "app_build_ts": 1765641600,
+        "now_ts": 1765814400
+      },
+      "token": "eyJ2IjoxLCJpc3MiOiJub21hZGtleSIsImtpZCI6ImsxIiwiYXBwX2lkIjoiYXBwX2EiLCJsaWNfaWQiOiJMSUNfMDFKRks4QTlCMkMzRDRFNSIsImxpY2Vuc2VfbW9kZSI6InN1YnNjcmlwdGlvbiIsInRpZXIiOiJwcm8iLCJkZXZpY2VfaGFzaCI6IjYxZTY5ZTM0YjczMGM1YWIwNmEzZjViYjFmMWJhY2RhNTExNDA0MTdkZTZhZjFhOTcxYmQxZDAwMjkxOTVlZDgiLCJpYXQiOjE3NjU2NDE2MDAsImV4cCI6MTc2ODIzMzYwMCwidXBkYXRlc191bnRpbCI6bnVsbH0.2tX1VOUqnyAnZsbU0pTXldqba7FfTnndbb0O5fNyJCiSy-XNDyFnNlPlWWh_5gf-AJPZ79mgq5GHLfUFtnMAAw",
+      "expected": {
+        "status": "Active",
+        "tier": "pro",
+        "needs_refresh": false
+      }
+    },
+    {
+      "id": "valid_non_canonical_json",
+      "description": "乱序键与多余空白字符的原始字节签名，防止客户端先反序列化再重拼 JSON 验签",
+      "verify_context": {
+        "key_ring_id": "app_a",
+        "app_id": "app_a",
+        "device_hash": "61e69e34b730c5ab06a3f5bb1f1bacda51140417de6af1a971bd1d0029195ed8",
+        "app_build_ts": 1765641600,
+        "now_ts": 1766505600
+      },
+      "token": "ewogICJ0aWVyIiA6ICJwcm8iICwgICJleHAiOiAxNzY4MjMzNjAwLCAidXBkYXRlc191bnRpbCI6IG51bGwsICJhcHBfaWQiOiJhcHBfYSIsICJ2IjogMSwgImlzcyI6ICJub21hZGtleSIsICJraWQiOiAiazEiLCAibGljX2lkIjogIkxJQ18wMUpGSzhBOUIyQzNENEU1IiwgImxpY2Vuc2VfbW9kZSI6ICJzdWJzY3JpcHRpb24iLCAiZGV2aWNlX2hhc2giOiAiNjFlNjllMzRiNzMwYzVhYjA2YTNmNWJiMWYxYmFjZGE1MTE0MDQxN2RlNmFmMWE5NzFiZDFkMDAyOTE5NWVkOCIsICJpYXQiOiAxNzY1NjQxNjAwIH0.1yGoKudYUNBNxPyaxOheT_YRcmoYLYMMrI2C1wMEegYjX0O49asKY_yyFtpakh_BMXaLoe9mukGKCuuukM36Ag",
+      "expected": {
+        "status": "Active",
+        "tier": "pro",
+        "needs_refresh": true
+      }
+    },
+    {
+      "id": "valid_unknown_fields_and_kid_rotation",
+      "description": "携带未来未知扩展字段且由轮换密钥 k2 签发，验证向后兼容与多密钥环",
+      "verify_context": {
+        "key_ring_id": "app_a",
+        "app_id": "app_a",
+        "device_hash": "61e69e34b730c5ab06a3f5bb1f1bacda51140417de6af1a971bd1d0029195ed8",
+        "app_build_ts": 1765641600,
+        "now_ts": 1765728000
+      },
+      "token": "eyJ2IjoxLCJpc3MiOiJub21hZGtleSIsImtpZCI6ImsyIiwiYXBwX2lkIjoiYXBwX2EiLCJsaWNfaWQiOiJMSUNfMDFKRks4QTlCMkMzRDRFNSIsImxpY2Vuc2VfbW9kZSI6InN1YnNjcmlwdGlvbiIsInRpZXIiOiJwcm8iLCJkZXZpY2VfaGFzaCI6IjYxZTY5ZTM0YjczMGM1YWIwNmEzZjViYjFmMWJhY2RhNTExNDA0MTdkZTZhZjFhOTcxYmQxZDAwMjkxOTVlZDgiLCJpYXQiOjE3NjU2NDE2MDAsImV4cCI6MTc2ODIzMzYwMCwidXBkYXRlc191bnRpbCI6bnVsbCwic2VhdF9jb3VudCI6NSwiZnV0dXJlX2V4dCI6eyJvZmZsaW5lX2F1ZGl0Ijp0cnVlLCJ0YWdzIjpbInZpcCJdfX0.6SY7iKU2gA6b16ETP_oeM2wgPRziD7AufopxMdDuR4ge1GSW05dnMO4tUj69xzBYkcamh8x2qBbAx6wkWlZBBg",
+      "expected": {
+        "status": "Active",
+        "tier": "pro",
+        "needs_refresh": false
+      }
+    },
+    {
+      "id": "valid_grace_period",
+      "description": "超过 exp 但处于 7 天离线宽限期内（过期后第 3 天）",
+      "verify_context": {
+        "key_ring_id": "app_a",
+        "app_id": "app_a",
+        "device_hash": "61e69e34b730c5ab06a3f5bb1f1bacda51140417de6af1a971bd1d0029195ed8",
+        "app_build_ts": 1765641600,
+        "now_ts": 1768492800
+      },
+      "token": "eyJ2IjoxLCJpc3MiOiJub21hZGtleSIsImtpZCI6ImsxIiwiYXBwX2lkIjoiYXBwX2EiLCJsaWNfaWQiOiJMSUNfMDFKRks4QTlCMkMzRDRFNSIsImxpY2Vuc2VfbW9kZSI6InN1YnNjcmlwdGlvbiIsInRpZXIiOiJwcm8iLCJkZXZpY2VfaGFzaCI6IjYxZTY5ZTM0YjczMGM1YWIwNmEzZjViYjFmMWJhY2RhNTExNDA0MTdkZTZhZjFhOTcxYmQxZDAwMjkxOTVlZDgiLCJpYXQiOjE3NjU2NDE2MDAsImV4cCI6MTc2ODIzMzYwMCwidXBkYXRlc191bnRpbCI6bnVsbH0.2tX1VOUqnyAnZsbU0pTXldqba7FfTnndbb0O5fNyJCiSy-XNDyFnNlPlWWh_5gf-AJPZ79mgq5GHLfUFtnMAAw",
+      "expected": {
+        "status": "GracePeriod",
+        "tier": "pro",
+        "needs_refresh": true
+      }
+    },
+    {
+      "id": "invalid_hard_expired",
+      "description": "超过 exp + 7 天宽限期（过期后第 8 天），必须硬拦截",
+      "verify_context": {
+        "key_ring_id": "app_a",
+        "app_id": "app_a",
+        "device_hash": "61e69e34b730c5ab06a3f5bb1f1bacda51140417de6af1a971bd1d0029195ed8",
+        "app_build_ts": 1765641600,
+        "now_ts": 1768924800
+      },
+      "token": "eyJ2IjoxLCJpc3MiOiJub21hZGtleSIsImtpZCI6ImsxIiwiYXBwX2lkIjoiYXBwX2EiLCJsaWNfaWQiOiJMSUNfMDFKRks4QTlCMkMzRDRFNSIsImxpY2Vuc2VfbW9kZSI6InN1YnNjcmlwdGlvbiIsInRpZXIiOiJwcm8iLCJkZXZpY2VfaGFzaCI6IjYxZTY5ZTM0YjczMGM1YWIwNmEzZjViYjFmMWJhY2RhNTExNDA0MTdkZTZhZjFhOTcxYmQxZDAwMjkxOTVlZDgiLCJpYXQiOjE3NjU2NDE2MDAsImV4cCI6MTc2ODIzMzYwMCwidXBkYXRlc191bnRpbCI6bnVsbH0.2tX1VOUqnyAnZsbU0pTXldqba7FfTnndbb0O5fNyJCiSy-XNDyFnNlPlWWh_5gf-AJPZ79mgq5GHLfUFtnMAAw",
+      "expected": {
+        "status": "Invalid"
+      }
+    },
+    {
+      "id": "invalid_tampered_payload",
+      "description": "篡改载荷内 tier 为 enterprise 但保留原签名，必须验签失败",
+      "verify_context": {
+        "key_ring_id": "app_a",
+        "app_id": "app_a",
+        "device_hash": "61e69e34b730c5ab06a3f5bb1f1bacda51140417de6af1a971bd1d0029195ed8",
+        "app_build_ts": 1765641600,
+        "now_ts": 1765728000
+      },
+      "token": "eyJ2IjoxLCJpc3MiOiJub21hZGtleSIsImtpZCI6ImsxIiwiYXBwX2lkIjoiYXBwX2EiLCJsaWNfaWQiOiJMSUNfMDFKRks4QTlCMkMzRDRFNSIsImxpY2Vuc2VfbW9kZSI6InN1YnNjcmlwdGlvbiIsInRpZXIiOiJlbnRlcnByaXNlIiwiZGV2aWNlX2hhc2giOiI2MWU2OWUzNGI3MzBjNWFiMDZhM2Y1YmIxZjFiYWNkYTUxMTQwNDE3ZGU2YWYxYTk3MWJkMWQwMDI5MTk1ZWQ4IiwiaWF0IjoxNzY1NjQxNjAwLCJleHAiOjE3NjgyMzM2MDAsInVwZGF0ZXNfdW50aWwiOm51bGx9.2tX1VOUqnyAnZsbU0pTXldqba7FfTnndbb0O5fNyJCiSy-XNDyFnNlPlWWh_5gf-AJPZ79mgq5GHLfUFtnMAAw",
+      "expected": {
+        "status": "Invalid"
+      }
+    },
+    {
+      "id": "invalid_tampered_sig",
+      "description": "合法载荷但签名翻转 1 比特，必须验签失败",
+      "verify_context": {
+        "key_ring_id": "app_a",
+        "app_id": "app_a",
+        "device_hash": "61e69e34b730c5ab06a3f5bb1f1bacda51140417de6af1a971bd1d0029195ed8",
+        "app_build_ts": 1765641600,
+        "now_ts": 1765728000
+      },
+      "token": "eyJ2IjoxLCJpc3MiOiJub21hZGtleSIsImtpZCI6ImsxIiwiYXBwX2lkIjoiYXBwX2EiLCJsaWNfaWQiOiJMSUNfMDFKRks4QTlCMkMzRDRFNSIsImxpY2Vuc2VfbW9kZSI6InN1YnNjcmlwdGlvbiIsInRpZXIiOiJwcm8iLCJkZXZpY2VfaGFzaCI6IjYxZTY5ZTM0YjczMGM1YWIwNmEzZjViYjFmMWJhY2RhNTExNDA0MTdkZTZhZjFhOTcxYmQxZDAwMjkxOTVlZDgiLCJpYXQiOjE3NjU2NDE2MDAsImV4cCI6MTc2ODIzMzYwMCwidXBkYXRlc191bnRpbCI6bnVsbH0.2tX1VOUqnyAnZsbU0pTXldqba7FfTnndbb0O5fNyJCiSy-XNDyFnNlPlWWh_5gf-AJPZ79mgq5GHLfUFtnMAAg",
+      "expected": {
+        "status": "Invalid"
+      }
+    },
+    {
+      "id": "invalid_app_mismatch",
+      "description": "用应用 A 私钥签发的凭证丢给应用 B 客户端验签，验证物理跨应用隔离",
+      "verify_context": {
+        "key_ring_id": "app_b",
+        "app_id": "app_b",
+        "device_hash": "c4fde667f0c785e20618a99cff37b07755b816801089bad7a85f75e60f4c31d4",
+        "app_build_ts": 1765641600,
+        "now_ts": 1765728000
+      },
+      "token": "eyJ2IjoxLCJpc3MiOiJub21hZGtleSIsImtpZCI6ImsxIiwiYXBwX2lkIjoiYXBwX2EiLCJsaWNfaWQiOiJMSUNfMDFKRks4QTlCMkMzRDRFNSIsImxpY2Vuc2VfbW9kZSI6InN1YnNjcmlwdGlvbiIsInRpZXIiOiJwcm8iLCJkZXZpY2VfaGFzaCI6IjYxZTY5ZTM0YjczMGM1YWIwNmEzZjViYjFmMWJhY2RhNTExNDA0MTdkZTZhZjFhOTcxYmQxZDAwMjkxOTVlZDgiLCJpYXQiOjE3NjU2NDE2MDAsImV4cCI6MTc2ODIzMzYwMCwidXBkYXRlc191bnRpbCI6bnVsbH0.2tX1VOUqnyAnZsbU0pTXldqba7FfTnndbb0O5fNyJCiSy-XNDyFnNlPlWWh_5gf-AJPZ79mgq5GHLfUFtnMAAw",
+      "expected": {
+        "status": "Invalid"
+      }
+    },
+    {
+      "id": "invalid_device_mismatch",
+      "description": "将合法凭证复制到另一台硬件指纹不同的电脑，必须拒绝",
+      "verify_context": {
+        "key_ring_id": "app_a",
+        "app_id": "app_a",
+        "device_hash": "0fa05c061e79d3eb47069faa74d9c09d485f06d67fd90fdac34aabb3cce5be22",
+        "app_build_ts": 1765641600,
+        "now_ts": 1765728000
+      },
+      "token": "eyJ2IjoxLCJpc3MiOiJub21hZGtleSIsImtpZCI6ImsxIiwiYXBwX2lkIjoiYXBwX2EiLCJsaWNfaWQiOiJMSUNfMDFKRks4QTlCMkMzRDRFNSIsImxpY2Vuc2VfbW9kZSI6InN1YnNjcmlwdGlvbiIsInRpZXIiOiJwcm8iLCJkZXZpY2VfaGFzaCI6IjYxZTY5ZTM0YjczMGM1YWIwNmEzZjViYjFmMWJhY2RhNTExNDA0MTdkZTZhZjFhOTcxYmQxZDAwMjkxOTVlZDgiLCJpYXQiOjE3NjU2NDE2MDAsImV4cCI6MTc2ODIzMzYwMCwidXBkYXRlc191bnRpbCI6bnVsbH0.2tX1VOUqnyAnZsbU0pTXldqba7FfTnndbb0O5fNyJCiSy-XNDyFnNlPlWWh_5gf-AJPZ79mgq5GHLfUFtnMAAw",
+      "expected": {
+        "status": "Invalid"
+      }
+    },
+    {
+      "id": "valid_perpetual_forever",
+      "description": "真·离线永久买断（exp=null, updates_until=null），在 2099 年断网仍返回 Active 且无需续期",
+      "verify_context": {
+        "key_ring_id": "app_a",
+        "app_id": "app_a",
+        "device_hash": "61e69e34b730c5ab06a3f5bb1f1bacda51140417de6af1a971bd1d0029195ed8",
+        "app_build_ts": 1781193600,
+        "now_ts": 4070908800
+      },
+      "token": "eyJ2IjoxLCJpc3MiOiJub21hZGtleSIsImtpZCI6ImsxIiwiYXBwX2lkIjoiYXBwX2EiLCJsaWNfaWQiOiJMSUNfMDFKRks4QTlCMkMzRDRFNSIsImxpY2Vuc2VfbW9kZSI6InBlcnBldHVhbCIsInRpZXIiOiJwcm8iLCJkZXZpY2VfaGFzaCI6IjYxZTY5ZTM0YjczMGM1YWIwNmEzZjViYjFmMWJhY2RhNTExNDA0MTdkZTZhZjFhOTcxYmQxZDAwMjkxOTVlZDgiLCJpYXQiOjE3NjU2NDE2MDAsImV4cCI6bnVsbCwidXBkYXRlc191bnRpbCI6bnVsbH0.uOKBWXZfwraYAHcCLLddnyeKnEeiFPh-xElDvSaLhzjBL-DYQsGu-1_GgBLT1LsPfhGbYfmrEQqB2Beq39Q7Dg",
+      "expected": {
+        "status": "Active",
+        "tier": "pro",
+        "needs_refresh": false
+      }
+    },
+    {
+      "id": "valid_perpetual_fallback_ok",
+      "description": "永久回退买断（exp=null, 客户端构建时间早于 updates_until），在 2099 年仍永久可用",
+      "verify_context": {
+        "key_ring_id": "app_a",
+        "app_id": "app_a",
+        "device_hash": "61e69e34b730c5ab06a3f5bb1f1bacda51140417de6af1a971bd1d0029195ed8",
+        "app_build_ts": 1774281600,
+        "now_ts": 4070908800
+      },
+      "token": "eyJ2IjoxLCJpc3MiOiJub21hZGtleSIsImtpZCI6ImsxIiwiYXBwX2lkIjoiYXBwX2EiLCJsaWNfaWQiOiJMSUNfMDFKRks4QTlCMkMzRDRFNSIsImxpY2Vuc2VfbW9kZSI6InBlcnBldHVhbCIsInRpZXIiOiJwcm8iLCJkZXZpY2VfaGFzaCI6IjYxZTY5ZTM0YjczMGM1YWIwNmEzZjViYjFmMWJhY2RhNTExNDA0MTdkZTZhZjFhOTcxYmQxZDAwMjkxOTVlZDgiLCJpYXQiOjE3NjU2NDE2MDAsImV4cCI6bnVsbCwidXBkYXRlc191bnRpbCI6MTc5NzE3NzYwMH0.7DKHKplqyMtMhwBUtgYYuD6VcKm25-ubOr_1WNGt_gr0EMuZHKX6BuJCkm70wYOz1hGOLYqP6eu29Wmr50tOAQ",
+      "expected": {
+        "status": "Active",
+        "tier": "pro",
+        "needs_refresh": false
+      }
+    },
+    {
+      "id": "invalid_perpetual_build_too_new",
+      "description": "永久回退买断但用户安装了超过 updates_until 的新大版本，返回 UpdateExpired",
+      "verify_context": {
+        "key_ring_id": "app_a",
+        "app_id": "app_a",
+        "device_hash": "61e69e34b730c5ab06a3f5bb1f1bacda51140417de6af1a971bd1d0029195ed8",
+        "app_build_ts": 1765641600,
+        "now_ts": 1766505600
+      },
+      "token": "eyJ2IjoxLCJpc3MiOiJub21hZGtleSIsImtpZCI6ImsxIiwiYXBwX2lkIjoiYXBwX2EiLCJsaWNfaWQiOiJMSUNfMDFKRks4QTlCMkMzRDRFNSIsImxpY2Vuc2VfbW9kZSI6InBlcnBldHVhbCIsInRpZXIiOiJwcm8iLCJkZXZpY2VfaGFzaCI6IjYxZTY5ZTM0YjczMGM1YWIwNmEzZjViYjFmMWJhY2RhNTExNDA0MTdkZTZhZjFhOTcxYmQxZDAwMjkxOTVlZDgiLCJpYXQiOjE3NjU2NDE2MDAsImV4cCI6bnVsbCwidXBkYXRlc191bnRpbCI6MTc2MzA0OTYwMH0.sCeHJAVpVSESgDILsKoeDJ3ApH74t-o_IPL_f5D-NQeMrpP0_xbsPg8GUHfkK_uusVCvCbo-LKEjRGNniJgfDQ",
+      "expected": {
+        "status": "UpdateExpired",
+        "tier": "pro",
+        "needs_refresh": false
+      }
+    },
+    {
+      "id": "invalid_non_perpetual_null_exp",
+      "description": "非买断模式（subscription）携带 exp=null，即便签名有效也必须拒绝",
+      "verify_context": {
+        "key_ring_id": "app_a",
+        "app_id": "app_a",
+        "device_hash": "61e69e34b730c5ab06a3f5bb1f1bacda51140417de6af1a971bd1d0029195ed8",
+        "app_build_ts": 1765641600,
+        "now_ts": 1765728000
+      },
+      "token": "eyJ2IjoxLCJpc3MiOiJub21hZGtleSIsImtpZCI6ImsxIiwiYXBwX2lkIjoiYXBwX2EiLCJsaWNfaWQiOiJMSUNfMDFKRks4QTlCMkMzRDRFNSIsImxpY2Vuc2VfbW9kZSI6InN1YnNjcmlwdGlvbiIsInRpZXIiOiJwcm8iLCJkZXZpY2VfaGFzaCI6IjYxZTY5ZTM0YjczMGM1YWIwNmEzZjViYjFmMWJhY2RhNTExNDA0MTdkZTZhZjFhOTcxYmQxZDAwMjkxOTVlZDgiLCJpYXQiOjE3NjU2NDE2MDAsImV4cCI6bnVsbCwidXBkYXRlc191bnRpbCI6bnVsbH0.o7_rGKorhZoIa67tvrUflbPU9A1Zdy9cNz78xq9FOKsNH54LPM_Ou_EWSfbbmWtTxnL36dNyrwYnKU6YMXcqAw",
+      "expected": {
+        "status": "Invalid"
+      }
+    },
+    {
+      "id": "invalid_non_license_type_domain_confusion",
+      "description": "跨协议域混淆攻击：携带 type=\"update_manifest\" 的合法签名载荷严禁当作离线授权凭证通过",
+      "verify_context": {
+        "key_ring_id": "app_a",
+        "app_id": "app_a",
+        "device_hash": "61e69e34b730c5ab06a3f5bb1f1bacda51140417de6af1a971bd1d0029195ed8",
+        "app_build_ts": 1765641600,
+        "now_ts": 1765728000
+      },
+      "token": "eyJ2IjoxLCJpc3MiOiJub21hZGtleSIsImtpZCI6ImsxIiwiYXBwX2lkIjoiYXBwX2EiLCJsaWNfaWQiOiJMSUNfMDFKRks4QTlCMkMzRDRFNSIsImxpY2Vuc2VfbW9kZSI6InBlcnBldHVhbCIsInRpZXIiOiJwcm8iLCJkZXZpY2VfaGFzaCI6IjYxZTY5ZTM0YjczMGM1YWIwNmEzZjViYjFmMWJhY2RhNTExNDA0MTdkZTZhZjFhOTcxYmQxZDAwMjkxOTVlZDgiLCJpYXQiOjE3NjU2NDE2MDAsImV4cCI6bnVsbCwidXBkYXRlc191bnRpbCI6bnVsbCwidHlwZSI6InVwZGF0ZV9tYW5pZmVzdCJ9.xtByepYVW5tfnARLKIpUsI_vyf9KMEsOzJYDSqlxH6X9-wiccMBWgtR87QPWl6oM7ya8YFONqiKnS6CG8iS5BA",
+      "expected": {
+        "status": "Invalid"
+      }
+    }
+  ],
+  "update_manifest_cases": [
+    {
+      "id": "valid_manifest_with_cold_sig",
+      "description": "有效远程更新清单（热密钥清单签名 + 离线冷密钥 artifact_sig 双签均通过）",
+      "verify_context": {
+        "key_ring_id": "app_a",
+        "release_key_ring_id": "app_a",
+        "app_id": "app_a",
+        "platform": "windows-x64",
+        "current_version_code": 10200,
+        "local_updates_until": 1797177600,
+        "now_ts": 1767369900
+      },
+      "signed_manifest": "eyJ2IjoxLCJpc3MiOiJub21hZGtleSIsInR5cGUiOiJ1cGRhdGVfbWFuaWZlc3QiLCJraWQiOiJrMSIsImFwcF9pZCI6ImFwcF9hIiwiY2hhbm5lbCI6InN0YWJsZSIsInBsYXRmb3JtIjoid2luZG93cy14NjQiLCJpYXQiOjE3NjczNjk2MDAsImV4cCI6MTc2NzM3MzIwMCwiZm9yY2VfbWluX3ZlcnNpb24iOiIxLjAuMCIsImVsaWdpYmxlX3JlbGVhc2UiOnsidmVyc2lvbiI6IjEuNS4wIiwidmVyc2lvbl9jb2RlIjoxMDUwMCwiYnVpbGRfdHMiOjE3NjY5Mzc2MDAsImlzX2JyaWRnZV9yZWxlYXNlIjp0cnVlLCJtYW5kYXRvcnkiOmZhbHNlLCJyZWxlYXNlX25vdGVzIjoiQnJpZGdlIHJlbGVhc2Ugd2l0aCBvZmZsaW5lIGNvbGQgYXJ0aWZhY3Qgc2lnbmF0dXJlLiIsInB1Ymxpc2hlZF9hdCI6MTc2NjkzODIwMCwiYXJ0aWZhY3QiOnsidXJscyI6WyJodHRwczovL2RsLmV4YW1wbGUuY29tL2FwcF9hLzEuNS4wL2FwcF9hLTEuNS4wLXg2NC5leGUiXSwic2hhMjU2IjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSIsInNpemVfYnl0ZXMiOjE4NDUyOTEwLCJpbnN0YWxsZXJfdHlwZSI6Im5zaXMiLCJhcnRpZmFjdF9raWQiOiJyZWxfYzEiLCJhcnRpZmFjdF9zaWciOiJFSG1mbzVEMjBUeDZ3Nm5SbWlHQWF5WlpndlpMU094QVRFemFCT0duNTVUVnRRQXlFdkRFSnRfeE5SN0FtRUJhQXhQVnJZNU9MT1MtTm1pVDAyay1DdyJ9fSwibGF0ZXN0X3JlbGVhc2UiOm51bGx9.9GHUgJ0baG_l_AksJ_g8-Vk9rHl8YWuOlpgk_qlJ9tEjojuBFImck_6HrWGU8YPlKeF8zKillBnOH9S4Ng3ABA",
+      "expected": {
+        "ok": true,
+        "eligible_version": "1.5.0"
+      }
+    },
+    {
+      "id": "invalid_manifest_expired",
+      "description": "更新清单超过短期 exp 有效期，防止攻击者重放已撤回的旧清单",
+      "verify_context": {
+        "key_ring_id": "app_a",
+        "release_key_ring_id": "app_a",
+        "app_id": "app_a",
+        "platform": "windows-x64",
+        "current_version_code": 10200,
+        "local_updates_until": 1797177600,
+        "now_ts": 1767376800
+      },
+      "signed_manifest": "eyJ2IjoxLCJpc3MiOiJub21hZGtleSIsInR5cGUiOiJ1cGRhdGVfbWFuaWZlc3QiLCJraWQiOiJrMSIsImFwcF9pZCI6ImFwcF9hIiwiY2hhbm5lbCI6InN0YWJsZSIsInBsYXRmb3JtIjoid2luZG93cy14NjQiLCJpYXQiOjE3NjczNjk2MDAsImV4cCI6MTc2NzM3MzIwMCwiZm9yY2VfbWluX3ZlcnNpb24iOiIxLjAuMCIsImVsaWdpYmxlX3JlbGVhc2UiOnsidmVyc2lvbiI6IjEuNS4wIiwidmVyc2lvbl9jb2RlIjoxMDUwMCwiYnVpbGRfdHMiOjE3NjY5Mzc2MDAsImlzX2JyaWRnZV9yZWxlYXNlIjp0cnVlLCJtYW5kYXRvcnkiOmZhbHNlLCJyZWxlYXNlX25vdGVzIjoiQnJpZGdlIHJlbGVhc2Ugd2l0aCBvZmZsaW5lIGNvbGQgYXJ0aWZhY3Qgc2lnbmF0dXJlLiIsInB1Ymxpc2hlZF9hdCI6MTc2NjkzODIwMCwiYXJ0aWZhY3QiOnsidXJscyI6WyJodHRwczovL2RsLmV4YW1wbGUuY29tL2FwcF9hLzEuNS4wL2FwcF9hLTEuNS4wLXg2NC5leGUiXSwic2hhMjU2IjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSIsInNpemVfYnl0ZXMiOjE4NDUyOTEwLCJpbnN0YWxsZXJfdHlwZSI6Im5zaXMiLCJhcnRpZmFjdF9raWQiOiJyZWxfYzEiLCJhcnRpZmFjdF9zaWciOiJFSG1mbzVEMjBUeDZ3Nm5SbWlHQWF5WlpndlpMU094QVRFemFCT0duNTVUVnRRQXlFdkRFSnRfeE5SN0FtRUJhQXhQVnJZNU9MT1MtTm1pVDAyay1DdyJ9fSwibGF0ZXN0X3JlbGVhc2UiOm51bGx9.9GHUgJ0baG_l_AksJ_g8-Vk9rHl8YWuOlpgk_qlJ9tEjojuBFImck_6HrWGU8YPlKeF8zKillBnOH9S4Ng3ABA",
+      "expected": {
+        "ok": false,
+        "reason": "manifest_expired"
+      }
+    },
+    {
+      "id": "invalid_manifest_downgrade",
+      "description": "目标版本 version_code 不高于当前已安装版本，必须防降级拦截",
+      "verify_context": {
+        "key_ring_id": "app_a",
+        "release_key_ring_id": "app_a",
+        "app_id": "app_a",
+        "platform": "windows-x64",
+        "current_version_code": 10500,
+        "local_updates_until": 1797177600,
+        "now_ts": 1767369900
+      },
+      "signed_manifest": "eyJ2IjoxLCJpc3MiOiJub21hZGtleSIsInR5cGUiOiJ1cGRhdGVfbWFuaWZlc3QiLCJraWQiOiJrMSIsImFwcF9pZCI6ImFwcF9hIiwiY2hhbm5lbCI6InN0YWJsZSIsInBsYXRmb3JtIjoid2luZG93cy14NjQiLCJpYXQiOjE3NjczNjk2MDAsImV4cCI6MTc2NzM3MzIwMCwiZm9yY2VfbWluX3ZlcnNpb24iOiIxLjAuMCIsImVsaWdpYmxlX3JlbGVhc2UiOnsidmVyc2lvbiI6IjEuNS4wIiwidmVyc2lvbl9jb2RlIjoxMDUwMCwiYnVpbGRfdHMiOjE3NjY5Mzc2MDAsImlzX2JyaWRnZV9yZWxlYXNlIjp0cnVlLCJtYW5kYXRvcnkiOmZhbHNlLCJyZWxlYXNlX25vdGVzIjoiQnJpZGdlIHJlbGVhc2Ugd2l0aCBvZmZsaW5lIGNvbGQgYXJ0aWZhY3Qgc2lnbmF0dXJlLiIsInB1Ymxpc2hlZF9hdCI6MTc2NjkzODIwMCwiYXJ0aWZhY3QiOnsidXJscyI6WyJodHRwczovL2RsLmV4YW1wbGUuY29tL2FwcF9hLzEuNS4wL2FwcF9hLTEuNS4wLXg2NC5leGUiXSwic2hhMjU2IjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSIsInNpemVfYnl0ZXMiOjE4NDUyOTEwLCJpbnN0YWxsZXJfdHlwZSI6Im5zaXMiLCJhcnRpZmFjdF9raWQiOiJyZWxfYzEiLCJhcnRpZmFjdF9zaWciOiJFSG1mbzVEMjBUeDZ3Nm5SbWlHQWF5WlpndlpMU094QVRFemFCT0duNTVUVnRRQXlFdkRFSnRfeE5SN0FtRUJhQXhQVnJZNU9MT1MtTm1pVDAyay1DdyJ9fSwibGF0ZXN0X3JlbGVhc2UiOm51bGx9.9GHUgJ0baG_l_AksJ_g8-Vk9rHl8YWuOlpgk_qlJ9tEjojuBFImck_6HrWGU8YPlKeF8zKillBnOH9S4Ng3ABA",
+      "expected": {
+        "ok": false,
+        "reason": "downgrade_rejected"
+      }
+    },
+    {
+      "id": "invalid_manifest_cross_protocol_license_token",
+      "description": "拿合法签名的离线授权凭证冒充更新清单，必须因缺少 type=\"update_manifest\" 被拒",
+      "verify_context": {
+        "key_ring_id": "app_a",
+        "app_id": "app_a",
+        "platform": "windows-x64",
+        "current_version_code": 10000,
+        "now_ts": 1767369900
+      },
+      "signed_manifest": "eyJ2IjoxLCJpc3MiOiJub21hZGtleSIsImtpZCI6ImsxIiwiYXBwX2lkIjoiYXBwX2EiLCJsaWNfaWQiOiJMSUNfMDFKRks4QTlCMkMzRDRFNSIsImxpY2Vuc2VfbW9kZSI6InN1YnNjcmlwdGlvbiIsInRpZXIiOiJwcm8iLCJkZXZpY2VfaGFzaCI6IjYxZTY5ZTM0YjczMGM1YWIwNmEzZjViYjFmMWJhY2RhNTExNDA0MTdkZTZhZjFhOTcxYmQxZDAwMjkxOTVlZDgiLCJpYXQiOjE3NjU2NDE2MDAsImV4cCI6MTc2ODIzMzYwMCwidXBkYXRlc191bnRpbCI6bnVsbH0.2tX1VOUqnyAnZsbU0pTXldqba7FfTnndbb0O5fNyJCiSy-XNDyFnNlPlWWh_5gf-AJPZ79mgq5GHLfUFtnMAAw",
+      "expected": {
+        "ok": false,
+        "reason": "invalid_manifest_header"
+      }
+    },
+    {
+      "id": "invalid_manifest_bad_cold_sig",
+      "description": "热密钥清单签名合法但离线冷签名 artifact_sig 翻转 1 比特，必须拦截供应链投毒",
+      "verify_context": {
+        "key_ring_id": "app_a",
+        "release_key_ring_id": "app_a",
+        "app_id": "app_a",
+        "platform": "windows-x64",
+        "current_version_code": 10200,
+        "local_updates_until": 1797177600,
+        "now_ts": 1767369900
+      },
+      "signed_manifest": "eyJ2IjoxLCJpc3MiOiJub21hZGtleSIsInR5cGUiOiJ1cGRhdGVfbWFuaWZlc3QiLCJraWQiOiJrMSIsImFwcF9pZCI6ImFwcF9hIiwiY2hhbm5lbCI6InN0YWJsZSIsInBsYXRmb3JtIjoid2luZG93cy14NjQiLCJpYXQiOjE3NjczNjk2MDAsImV4cCI6MTc2NzM3MzIwMCwiZm9yY2VfbWluX3ZlcnNpb24iOiIxLjAuMCIsImVsaWdpYmxlX3JlbGVhc2UiOnsidmVyc2lvbiI6IjEuNS4wIiwidmVyc2lvbl9jb2RlIjoxMDUwMCwiYnVpbGRfdHMiOjE3NjY5Mzc2MDAsImlzX2JyaWRnZV9yZWxlYXNlIjp0cnVlLCJtYW5kYXRvcnkiOmZhbHNlLCJyZWxlYXNlX25vdGVzIjoiQnJpZGdlIHJlbGVhc2Ugd2l0aCBvZmZsaW5lIGNvbGQgYXJ0aWZhY3Qgc2lnbmF0dXJlLiIsInB1Ymxpc2hlZF9hdCI6MTc2NjkzODIwMCwiYXJ0aWZhY3QiOnsidXJscyI6WyJodHRwczovL2RsLmV4YW1wbGUuY29tL2FwcF9hLzEuNS4wL2FwcF9hLTEuNS4wLXg2NC5leGUiXSwic2hhMjU2IjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSIsInNpemVfYnl0ZXMiOjE4NDUyOTEwLCJpbnN0YWxsZXJfdHlwZSI6Im5zaXMiLCJhcnRpZmFjdF9raWQiOiJyZWxfYzEiLCJhcnRpZmFjdF9zaWciOiJFSG1mbzVEMjBUeDZ3Nm5SbWlHQWF5WlpndlpMU094QVRFemFCT0duNTVUVnRRQXlFdkRFSnRfeE5SN0FtRUJhQXhQVnJZNU9MT1MtTm1pVDAyay1DZyJ9fSwibGF0ZXN0X3JlbGVhc2UiOm51bGx9.xYvcGo_TjdIO9gJk2ImM6EAQ_57JfWm58rb2E0r986h3A7JnOvHjt1QYV3JtiHGn-AM8KElKLT7RrWfqDwUrBQ",
+      "expected": {
+        "ok": false,
+        "reason": "bad_cold_artifact_signature"
+      }
+    }
+  ]
+}

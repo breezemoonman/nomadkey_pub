@@ -1,0 +1,1808 @@
+openapi: 3.1.0
+info:
+  title: NomadKey Licensing & Dynamic Checkout API
+  version: 1.0.0
+  description: >
+    NomadKey v1.0 冻结版 REST 协议规范。覆盖客户端离线激活/续期/解绑、
+    多应用与动态付款通道收银、买家自助换机门户以及管理端审核与动态配置接口。
+  license:
+    name: MIT
+    identifier: MIT
+
+servers:
+  - url: https://license.yourdomain.com
+    description: 生产环境自定义域名（严禁将 *.workers.dev 编入客户端）
+  - url: http://127.0.0.1:8787
+    description: 本地开发环境 (Wrangler / Node.js)
+
+tags:
+  - name: System
+    description: 健康检查与运行态探测
+  - name: Client
+    description: 桌面/终端应用接入接口（冻结契约）
+  - name: Checkout
+    description: 买家商品目录、动态付款下单与转账凭证提交
+  - name: Portal
+    description: 买家免密自助找回激活码与设备换机解绑
+  - name: Admin
+    description: 独立审核后台（需管理员令牌或 Zero Trust 鉴权）
+  - name: Updates
+    description: 注册软件远程更新路径规划、签名清单下发与管理端发布/撤回
+
+paths:
+  /health:
+    get:
+      tags: [System]
+      summary: 深度健康探活（含数据库连通、主密钥就绪与维护窗状态）
+      operationId: getHealth
+      responses:
+        "200":
+          description: 服务健康
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ok, version, db_ok, kek_ready, maintenance_mode, server_ts]
+                properties:
+                  ok:
+                    type: boolean
+                  version:
+                    type: string
+                    example: "1.0.0"
+                  db_ok:
+                    type: boolean
+                  kek_ready:
+                    type: boolean
+                  maintenance_mode:
+                    type: boolean
+                  server_ts:
+                    type: integer
+                    description: 服务端当前 Unix 秒级时间戳
+
+  /api/v1/activate:
+    post:
+      tags: [Client]
+      summary: 首次激活码核销、绑定设备并签发 Ed25519 离线凭证
+      operationId: activateLicense
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [app_id, license_key, device_hash]
+              properties:
+                app_id:
+                  type: string
+                  example: app_a
+                license_key:
+                  type: string
+                  example: NK-APPA-7K9M-3X2P-8Q4W
+                device_hash:
+                  type: string
+                  pattern: "^[0-9a-f]{64}$"
+                device_name:
+                  type: string
+                  maxLength: 120
+                  example: WorkStation-Win11
+                platform:
+                  type: string
+                  maxLength: 40
+                  example: windows-x64
+                  description: 可选客户端运行平台标识（如 windows-x64、darwin-arm64、linux-x64）
+                app_version:
+                  type: string
+                  maxLength: 40
+                  example: "1.4.2"
+                app_build_ts:
+                  type: integer
+                  description: 客户端编译时间戳（用于提前校验 updates_until）
+      responses:
+        "200":
+          description: 激活成功并签发离线凭证
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TokenIssueResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "403":
+          description: 激活码无效、跨应用不匹配、已吊销、设备超限或更新权过期
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "503":
+          $ref: "#/components/responses/MaintenanceMode"
+
+  /api/v1/refresh:
+    post:
+      tags: [Client]
+      summary: 静默续期离线凭证（两阶段买断过冷静期后自动升级为 exp=null 永久凭证）
+      operationId: refreshLicense
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [app_id, token, device_hash]
+              properties:
+                app_id:
+                  type: string
+                token:
+                  type: string
+                  description: 客户端当前持有的两段式离线凭证
+                device_hash:
+                  type: string
+                  pattern: "^[0-9a-f]{64}$"
+                app_build_ts:
+                  type: integer
+      responses:
+        "200":
+          description: 续期成功，返回新签发凭证
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TokenIssueResponse"
+        "403":
+          description: 授权已吊销 (ERR_LICENSE_REVOKED)、设备已解绑或已过期
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "503":
+          $ref: "#/components/responses/MaintenanceMode"
+
+  /api/v1/deactivate:
+    post:
+      tags: [Client]
+      summary: 主动停用当前设备并释放设备配额槽位
+      operationId: deactivateDevice
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [app_id, token, device_hash]
+              properties:
+                app_id:
+                  type: string
+                token:
+                  type: string
+                device_hash:
+                  type: string
+                  pattern: "^[0-9a-f]{64}$"
+      responses:
+        "200":
+          description: 停用成功
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ok, remaining_devices]
+                properties:
+                  ok:
+                    type: boolean
+                  remaining_devices:
+                    type: integer
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /api/v1/public/apps/{app_id}/catalog:
+    get:
+      tags: [Checkout]
+      summary: 获取指定应用的公开套餐列表与可用动态付款通道摘要（不含敏感账号与风控阈值）
+      operationId: getAppCatalog
+      parameters:
+        - name: app_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: 商品目录与可用付款方式摘要
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [app_id, display_name, plans, channels]
+                properties:
+                  app_id:
+                    type: string
+                  display_name:
+                    type: string
+                  support_contact:
+                    type: string
+                  plans:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/PlanConfig"
+                  channels:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/PaymentChannelPublic"
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /api/v1/public/coupons/validate:
+    post:
+      tags: [Checkout]
+      summary: 公开校验优惠码适用性并预览折后应付金额（独立限流保护）
+      operationId: validatePublicCoupon
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [app_id, plan_id, channel_id, coupon_code]
+              properties:
+                app_id:
+                  type: string
+                plan_id:
+                  type: string
+                channel_id:
+                  type: string
+                seats:
+                  type: integer
+                order_intent:
+                  type: string
+                  enum: [new, renew_updates, add_seats]
+                coupon_code:
+                  type: string
+      responses:
+        "200":
+          description: 优惠码有效并返回折扣计算明细
+        "400":
+          $ref: "#/components/responses/BadRequest"
+
+  /api/v1/orders:
+    post:
+      tags: [Checkout]
+      summary: 创建锁价订单并固化动态付款通道快照（支持新购、老客续费更新权、增购席位与优惠码原子核销）
+      operationId: createOrder
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [app_id, plan_id, channel_id, buyer_email]
+              properties:
+                app_id:
+                  type: string
+                plan_id:
+                  type: string
+                channel_id:
+                  type: string
+                seats:
+                  type: integer
+                buyer_email:
+                  type: string
+                  format: email
+                order_intent:
+                  type: string
+                  enum: [new, renew_updates, add_seats]
+                  default: new
+                target_license_key:
+                  type: string
+                  description: 当 order_intent 为 renew_updates 或 add_seats 时必填
+                coupon_code:
+                  type: string
+                  maxLength: 32
+      responses:
+        "201":
+          description: 订单已创建并返回带有效期的查询令牌与收款快照
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrderDetailResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "503":
+          $ref: "#/components/responses/MaintenanceMode"
+
+  /api/v1/orders/{order_id}:
+    get:
+      tags: [Checkout]
+      summary: 轮询订单状态（已付款时直接返回下发的激活码）
+      operationId: getOrderStatus
+      parameters:
+        - name: order_id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: X-NomadKey-Token
+          in: header
+          required: true
+          description: 下单时返回的订单专属访问令牌（通过请求头传递，避免暴露在访问日志）
+          schema:
+            type: string
+      responses:
+        "200":
+          description: 订单实时状态
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrderDetailResponse"
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /api/v1/orders/{order_id}/proof:
+    post:
+      tags: [Checkout]
+      summary: 买家提交转账凭证（人工通道触发推送审核；链上通道触发按需链上验真）
+      operationId: submitOrderProof
+      parameters:
+        - name: order_id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: X-NomadKey-Token
+          in: header
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                tx_hash:
+                  type: string
+                proof_note:
+                  type: string
+      responses:
+        "200":
+          description: 已受理凭证或链上自动核验通过发码
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrderDetailResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "409":
+          description: 交易哈希已被其他订单使用或订单状态不可提交
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /api/v1/webhooks/{channel_code}:
+    post:
+      tags: [Checkout]
+      summary: 标准付款网关 Webhook 回调（兼容 NomadKey HMAC-SHA256 与 Stripe-Signature，事件幂等 + 阈值风控）
+      operationId: handlePaymentWebhook
+      parameters:
+        - name: channel_code
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: X-NomadKey-Timestamp
+          in: header
+          required: false
+          schema:
+            type: string
+        - name: X-NomadKey-Signature
+          in: header
+          required: false
+          schema:
+            type: string
+        - name: Stripe-Signature
+          in: header
+          required: false
+          schema:
+            type: string
+      responses:
+        "200":
+          description: 回调核验完成并已自动履约或安全转入人工审核
+        "401":
+          description: Webhook 签名无效或时间戳超出防重放窗口
+
+  /api/v1/portal/otp/request:
+    post:
+      tags: [Portal]
+      summary: 向买家购买邮箱发送 6 位一次性登录验证码
+      operationId: sendPortalOtp
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [app_id, email]
+              properties:
+                app_id:
+                  type: string
+                email:
+                  type: string
+                  format: email
+      responses:
+        "200":
+          description: 验证码发送请求已受理
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ok, ttl_seconds]
+                properties:
+                  ok:
+                    type: boolean
+                  ttl_seconds:
+                    type: integer
+
+  /api/v1/portal/login:
+    post:
+      tags: [Portal]
+      summary: 校验邮箱验证码并签发短期自助门户会话令牌
+      operationId: loginPortal
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [app_id, email, otp_code]
+              properties:
+                app_id:
+                  type: string
+                email:
+                  type: string
+                  format: email
+                otp_code:
+                  type: string
+                  pattern: "^[0-9]{6}$"
+      responses:
+        "200":
+          description: 登录成功
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [session_token, expires_at]
+                properties:
+                  session_token:
+                    type: string
+                  expires_at:
+                    type: integer
+
+  /api/v1/portal/licenses:
+    get:
+      tags: [Portal]
+      summary: 查询当前买家在指定应用下的全部激活码及已绑定设备列表
+      operationId: listPortalLicenses
+      security:
+        - PortalBearer: []
+      responses:
+        "200":
+          description: 授权与设备清单
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [email, app_id, licenses]
+                properties:
+                  email:
+                    type: string
+                  app_id:
+                    type: string
+                  licenses:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/PortalLicenseSummary"
+
+  /api/v1/portal/devices/{device_id}/unbind:
+    post:
+      tags: [Portal]
+      summary: 在自助门户解绑指定旧设备（受 30 天换机解绑次数上限约束）
+      operationId: unbindPortalDevice
+      security:
+        - PortalBearer: []
+      parameters:
+        - name: device_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: 解绑成功
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ok, unbinds_remaining_30d]
+                properties:
+                  ok:
+                    type: boolean
+                  unbinds_remaining_30d:
+                    type: integer
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /api/v1/admin/apps:
+    post:
+      tags: [Admin]
+      summary: 动态注册新应用并自动生成独立 Ed25519 密钥对（信封加密存库）
+      operationId: adminCreateApp
+      security:
+        - AdminBearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id, display_name, key_prefix, plans]
+              properties:
+                id:
+                  type: string
+                  pattern: "^[a-z0-9_-]{2,32}$"
+                display_name:
+                  type: string
+                key_prefix:
+                  type: string
+                  pattern: "^[A-Z0-9]{2,8}$"
+                plans:
+                  type: array
+                  items:
+                    $ref: "#/components/schemas/PlanConfig"
+                enabled_channel_ids:
+                  type: array
+                  items:
+                    type: string
+                  nullable: true
+      responses:
+        "201":
+          description: 应用创建成功，返回可编入客户端的公开公钥与 kid
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, kid, public_key_b64url, created_at]
+                properties:
+                  id:
+                    type: string
+                  kid:
+                    type: string
+                    example: k1
+                  public_key_b64url:
+                    type: string
+                    description: 32 字节原始 Ed25519 公钥的 Base64Url 编码
+                  created_at:
+                    type: integer
+
+  /api/v1/admin/channels:
+    post:
+      tags: [Admin]
+      summary: 动态新增付款通道（如支付宝、银行卡、微信、新公链 USDT；强制触发审计与高危告警推送）
+      operationId: adminCreateChannel
+      security:
+        - AdminBearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PaymentChannelInput"
+      responses:
+        "201":
+          description: 通道创建成功
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, enabled, updated_at]
+                properties:
+                  id:
+                    type: string
+                  enabled:
+                    type: boolean
+                  updated_at:
+                    type: integer
+
+  /api/v1/admin/channels/{channel_id}:
+    patch:
+      tags: [Admin]
+      summary: 更新、启停或轮换动态付款通道配置（强制触发审计与高危告警推送）
+      operationId: adminUpdateChannel
+      security:
+        - AdminBearer: []
+      parameters:
+        - name: channel_id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PaymentChannelInput"
+      responses:
+        "200":
+          description: 通道更新成功
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, updated_at]
+                properties:
+                  id:
+                    type: string
+                  updated_at:
+                    type: integer
+
+  /api/v1/admin/orders/{order_id}/approve:
+    post:
+      tags: [Admin]
+      summary: 人工确认到账并幂等签发激活码（自动发送邮件通知买家）
+      operationId: adminApproveOrder
+      security:
+        - AdminBearer: []
+      parameters:
+        - name: order_id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                actual_amount:
+                  type: number
+                note:
+                  type: string
+      responses:
+        "200":
+          description: 审批通过并已发码
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [order_id, status, lic_id, license_key]
+                properties:
+                  order_id:
+                    type: string
+                  status:
+                    type: string
+                    enum: [paid]
+                  lic_id:
+                    type: string
+                  license_key:
+                    type: string
+
+  /api/v1/admin/orders/{order_id}/reject:
+    post:
+      tags: [Admin]
+      summary: 驳回未到账或异常订单
+      operationId: adminRejectOrder
+      security:
+        - AdminBearer: []
+      parameters:
+        - name: order_id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason:
+                  type: string
+      responses:
+        "200":
+          description: 订单已驳回
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [order_id, status]
+                properties:
+                  order_id:
+                    type: string
+                  status:
+                    type: string
+                    enum: [rejected]
+
+  /api/v1/admin/licenses/batch:
+    post:
+      tags: [Admin]
+      summary: 无订单批量铸造激活码（赠码、内测、永久买断分销渠道）
+      operationId: adminBatchMintLicenses
+      security:
+        - AdminBearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [app_id, plan_id, count]
+              properties:
+                app_id:
+                  type: string
+                plan_id:
+                  type: string
+                count:
+                  type: integer
+                  minimum: 1
+                  maximum: 500
+                batch_label:
+                  type: string
+                  example: launch_earlybird_2026
+                recipient_email:
+                  type: string
+                  format: email
+      responses:
+        "201":
+          description: 批量铸码完成
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [batch_id, keys]
+                properties:
+                  batch_id:
+                    type: string
+                  keys:
+                    type: array
+                    items:
+                      type: string
+
+  /api/v1/admin/licenses/{lic_id}/revoke:
+    post:
+      tags: [Admin]
+      summary: 退款或违规吊销激活码
+      operationId: adminRevokeLicense
+      security:
+        - AdminBearer: []
+      parameters:
+        - name: lic_id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason:
+                  type: string
+      responses:
+        "200":
+          description: 已吊销
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [lic_id, status]
+                properties:
+                  lic_id:
+                    type: string
+                  status:
+                    type: string
+                    enum: [revoked]
+
+  /api/v1/updates/check:
+    post:
+      tags: [Updates]
+      summary: 通用跨语言远程更新检查（规划跳板路径、联动 updates_until 并返回 Ed25519 签名清单）
+      operationId: checkAppUpdates
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateCheckRequest"
+      responses:
+        "200":
+          description: 更新路径计算完成并附带短期 Ed25519 签名清单
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UpdateCheckResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          description: 应用不存在
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /api/v1/apps/{app_id}/updates/tauri/{target}/{arch}/{current_version}:
+    get:
+      tags: [Updates]
+      summary: Tauri v2 Updater 兼容端点（无可用更新时返回 HTTP 204，复用同一套跳板与灰度引擎）
+      operationId: checkTauriUpdates
+      parameters:
+        - name: app_id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: target
+          in: path
+          required: true
+          description: Tauri 目标系统（如 windows、darwin、linux）
+          schema:
+            type: string
+            example: windows
+        - name: arch
+          in: path
+          required: true
+          description: 目标架构（如 x86_64、aarch64）
+          schema:
+            type: string
+            example: x86_64
+        - name: current_version
+          in: path
+          required: true
+          schema:
+            type: string
+            example: "1.2.0"
+        - name: channel
+          in: query
+          required: false
+          schema:
+            $ref: "#/components/schemas/ReleaseChannel"
+        - name: X-NomadKey-Device-Hash
+          in: header
+          required: false
+          description: 可选设备指纹请求头，用于确定性灰度分桶
+          schema:
+            type: string
+            pattern: "^[0-9a-f]{64}$"
+        - name: X-NomadKey-Token
+          in: header
+          required: false
+          description: 可选离线授权凭证请求头，用于联动 updates_until（严禁放入 URL）
+          schema:
+            type: string
+      responses:
+        "200":
+          description: 存在可安装更新，返回 Tauri v2 Updater 兼容结构
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TauriUpdateResponse"
+        "204":
+          description: 当前已是授权权限内的最新版本，无需更新
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /api/v1/admin/apps/{app_id}/releases:
+    get:
+      tags: [Admin, Updates]
+      summary: 查询指定应用的全部发布版本历史（含草稿、已发布与已撤回）
+      operationId: adminListAppReleases
+      security:
+        - AdminBearer: []
+      parameters:
+        - name: app_id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: channel
+          in: query
+          required: false
+          schema:
+            $ref: "#/components/schemas/ReleaseChannel"
+      responses:
+        "200":
+          description: 发布版本列表
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [app_id, releases]
+                properties:
+                  app_id:
+                    type: string
+                  releases:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/ReleaseAdminRecord"
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+    post:
+      tags: [Admin, Updates]
+      summary: 创建或发布新版本记录（支持 CI/CD 携带管理员令牌自动推版，强制写入审计日志）
+      operationId: adminCreateAppRelease
+      security:
+        - AdminBearer: []
+      parameters:
+        - name: app_id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReleaseCreateInput"
+      responses:
+        "201":
+          description: 版本记录创建成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReleaseAdminRecord"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "409":
+          description: 同应用同轨道版本号冲突或 version_code 非单调递增
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "503":
+          $ref: "#/components/responses/MaintenanceMode"
+
+  /api/v1/admin/apps/{app_id}/keys/stage:
+    post:
+      tags: [Admin]
+      summary: 两阶段平滑轮换（阶段 1）：预生成下一代 Ed25519 密钥对，当前仍使用旧密钥签发
+      operationId: adminStageAppKey
+      security:
+        - AdminBearer: []
+      parameters:
+        - name: app_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: 已预生成待激活密钥并返回建议编入客户端的完整 KEY_RING
+
+  /api/v1/admin/apps/{app_id}/keys/promote:
+    post:
+      tags: [Admin]
+      summary: 两阶段平滑轮换（阶段 2）：正式将待激活密钥切换为当前签发密钥
+      operationId: adminPromoteAppKey
+      security:
+        - AdminBearer: []
+      parameters:
+        - name: app_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: 签发密钥已平滑切换生效
+
+  /api/v1/admin/apps/{app_id}/keys/pending:
+    delete:
+      tags: [Admin]
+      summary: 取消尚未激活的预生成密钥
+      operationId: adminCancelPendingAppKey
+      security:
+        - AdminBearer: []
+      parameters:
+        - name: app_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: 待激活密钥已清除
+
+  /api/v1/admin/licenses/{lic_id}:
+    patch:
+      tags: [Admin]
+      summary: 编辑已有授权（恢复吊销、延长 updates_until / exp、调整席位或归属邮箱）
+      operationId: adminPatchLicense
+      security:
+        - AdminBearer: []
+      parameters:
+        - name: lic_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: 授权更新完成
+
+  /api/v1/admin/licenses/{lic_id}/devices/{device_id}/unbind:
+    post:
+      tags: [Admin]
+      summary: 管理员后台手动解绑单台设备（不消耗买家 30 日自助换机额度）
+      operationId: adminUnbindLicenseDevice
+      security:
+        - AdminBearer: []
+      parameters:
+        - name: lic_id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: device_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: 设备已解绑
+
+  /api/v1/admin/coupons:
+    get:
+      tags: [Admin]
+      summary: 列出全部优惠码与核销统计
+      operationId: adminListCoupons
+      security:
+        - AdminBearer: []
+      responses:
+        "200":
+          description: 优惠码清单
+    post:
+      tags: [Admin]
+      summary: 创建促销优惠码（支持百分比与固定金额立减及原子限量）
+      operationId: adminCreateCoupon
+      security:
+        - AdminBearer: []
+      responses:
+        "201":
+          description: 优惠码已创建
+
+  /api/v1/admin/coupons/{coupon_id}:
+    patch:
+      tags: [Admin]
+      summary: 更新或启停优惠码
+      operationId: adminPatchCoupon
+      security:
+        - AdminBearer: []
+      parameters:
+        - name: coupon_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: 优惠码已更新
+    delete:
+      tags: [Admin]
+      summary: 删除优惠码
+      operationId: adminDeleteCoupon
+      security:
+        - AdminBearer: []
+      parameters:
+        - name: coupon_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: 优惠码已删除
+
+  /api/v1/admin/releases/{release_id}:
+    patch:
+      tags: [Admin, Updates]
+      summary: 调整灰度比例、发布草稿、增补镜像或一键撤回 (yanked) 版本（强制写审计日志）
+      operationId: adminPatchAppRelease
+      security:
+        - AdminBearer: []
+      parameters:
+        - name: release_id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReleasePatchInput"
+      responses:
+        "200":
+          description: 版本记录已更新
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReleaseAdminRecord"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "503":
+          $ref: "#/components/responses/MaintenanceMode"
+
+components:
+  securitySchemes:
+    AdminBearer:
+      type: http
+      scheme: bearer
+      description: 携带 NOMADKEY_ADMIN_TOKEN（可与 Cloudflare Access JWT 叠加校验）
+    PortalBearer:
+      type: http
+      scheme: bearer
+      description: 买家邮箱 OTP 登录后签发的短期会话令牌
+
+  responses:
+    BadRequest:
+      description: 参数校验失败
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    RateLimited:
+      description: 触发频控限流
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    MaintenanceMode:
+      description: 系统处于只读维护窗
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+
+  schemas:
+    ErrorCode:
+      type: string
+      enum:
+        - ERR_INVALID_REQUEST
+        - ERR_UNAUTHORIZED
+        - ERR_RATE_LIMITED
+        - ERR_MAINTENANCE_MODE
+        - ERR_APP_NOT_FOUND
+        - ERR_INVALID_KEY
+        - ERR_APP_MISMATCH
+        - ERR_DEVICE_LIMIT
+        - ERR_DEVICE_MISMATCH
+        - ERR_LICENSE_REVOKED
+        - ERR_LICENSE_EXPIRED
+        - ERR_UPDATE_EXPIRED
+        - ERR_UNBIND_LIMIT_EXCEEDED
+        - ERR_CHANNEL_UNAVAILABLE
+        - ERR_ORDER_NOT_FOUND
+        - ERR_ORDER_EXPIRED
+        - ERR_ORDER_STATE_INVALID
+        - ERR_TX_ALREADY_USED
+        - ERR_TX_INVALID_CONTRACT
+        - ERR_TX_UNDERPAID
+        - ERR_RELEASE_NOT_FOUND
+        - ERR_RELEASE_VERSION_CONFLICT
+        - ERR_RELEASE_INVALID_STATE
+        - ERR_PLATFORM_NOT_SUPPORTED
+
+    ErrorResponse:
+      type: object
+      required: [ok, error_code, message]
+      properties:
+        ok:
+          type: boolean
+          const: false
+        error_code:
+          $ref: "#/components/schemas/ErrorCode"
+        message:
+          type: string
+        details:
+          type: object
+          additionalProperties: true
+
+    LicenseMode:
+      type: string
+      enum: [perpetual, subscription, trial]
+
+    OfflinePolicy:
+      type: object
+      required: [type]
+      properties:
+        type:
+          type: string
+          enum: [forever, two_stage_forever, lease_180d, lease_30d]
+        cooling_days:
+          type: integer
+          default: 7
+          description: 仅 two_stage_forever 生效，冷静期满后自动升级为 exp=null 永久凭证
+        initial_ttl_days:
+          type: integer
+          default: 14
+          description: 仅 two_stage_forever 冷静期内的初始凭证有效期
+
+    TokenIssueResponse:
+      type: object
+      required: [ok, token, license_mode, tier, is_permanent_offline, server_ts]
+      properties:
+        ok:
+          type: boolean
+          const: true
+        token:
+          type: string
+          description: Base64Url(PayloadBytes).Base64Url(Ed25519Signature)
+        license_mode:
+          $ref: "#/components/schemas/LicenseMode"
+        tier:
+          type: string
+        is_permanent_offline:
+          type: boolean
+          description: 为 true 时表示凭证内 exp=null，客户端永久无需再联网续期
+        exp:
+          type: [integer, "null"]
+        updates_until:
+          type: [integer, "null"]
+        server_ts:
+          type: integer
+
+    PlanConfig:
+      type: object
+      required: [plan_id, name, license_mode, tier, max_devices, prices, offline_policy]
+      properties:
+        plan_id:
+          type: string
+          example: pro_lifetime
+        name:
+          type: string
+          example: 个人永久买断版
+        license_mode:
+          $ref: "#/components/schemas/LicenseMode"
+        tier:
+          type: string
+          example: pro
+        max_devices:
+          type: integer
+          minimum: 1
+          example: 3
+        prices:
+          type: object
+          additionalProperties:
+            type: number
+          example:
+            CNY: 99
+            USDT: 14
+            USD: 15
+        offline_policy:
+          $ref: "#/components/schemas/OfflinePolicy"
+        updates_months:
+          type: [integer, "null"]
+          description: null 表示终身免费更新；正整数表示永久回退的免费更新月数
+
+    PaymentChannelPublic:
+      type: object
+      required: [id, code, display_name, engine_type, currency, sort_order]
+      properties:
+        id:
+          type: string
+        code:
+          type: string
+          example: bank_cmb
+        display_name:
+          type: string
+          example: 银行卡转账
+        engine_type:
+          type: string
+          enum: [manual_transfer, crypto_onchain, webhook_gateway]
+        currency:
+          type: string
+          example: CNY
+        icon:
+          type: string
+          example: bank
+        sort_order:
+          type: integer
+
+    PaymentChannelInput:
+      type: object
+      required: [code, display_name, engine_type, currency, config, enabled]
+      properties:
+        code:
+          type: string
+          pattern: "^[a-z0-9_-]{2,32}$"
+        display_name:
+          type: string
+        engine_type:
+          type: string
+          enum: [manual_transfer, crypto_onchain, webhook_gateway]
+        currency:
+          type: string
+          example: CNY
+        sort_order:
+          type: integer
+          default: 100
+        enabled:
+          type: boolean
+        daily_limit_amount:
+          type: [number, "null"]
+          description: 单日收款熔断阈值，达到后自动切换至 fallback_channel_id
+        fallback_channel_id:
+          type: [string, "null"]
+        config:
+          type: object
+          description: 引擎配置 JSON（人工通道含 display_fields/qr_payload/proof_fields；链上通道含 chain/wallet_address/token_contract/rpc_url）
+          additionalProperties: true
+
+    OrderDetailResponse:
+      type: object
+      required:
+        - order_id
+        - app_id
+        - plan_id
+        - status
+        - currency
+        - expected_amount
+        - expires_at
+        - channel_snapshot
+      properties:
+        order_id:
+          type: string
+        access_token:
+          type: string
+          description: 仅在 POST /api/v1/orders 创建响应中返回
+        app_id:
+          type: string
+        plan_id:
+          type: string
+        status:
+          type: string
+          enum: [pending, reviewing, paid, rejected, expired, revoked]
+        currency:
+          type: string
+        expected_amount:
+          type: number
+        memo_code:
+          type: [string, "null"]
+        expires_at:
+          type: integer
+        channel_snapshot:
+          type: object
+          description: 下单瞬间固化的通道展示配置（含收款字段、二维码原文或链上收款地址）
+          additionalProperties: true
+        license_key:
+          type: [string, "null"]
+          description: 仅当 status === paid 时返回
+
+    PortalLicenseSummary:
+      type: object
+      required: [lic_id, license_key, license_mode, tier, status, max_devices, devices]
+      properties:
+        lic_id:
+          type: string
+        license_key:
+          type: string
+        license_mode:
+          $ref: "#/components/schemas/LicenseMode"
+        tier:
+          type: string
+        status:
+          type: string
+          enum: [active, revoked, expired]
+        updates_until:
+          type: [integer, "null"]
+        max_devices:
+          type: integer
+        unbinds_remaining_30d:
+          type: integer
+        devices:
+          type: array
+          items:
+            type: object
+            required: [device_id, device_name, bound_at, last_seen_at]
+            properties:
+              device_id:
+                type: string
+              device_name:
+                type: string
+              bound_at:
+                type: integer
+              last_seen_at:
+                type: integer
+
+    ReleaseChannel:
+      type: string
+      enum: [stable, beta, canary]
+      default: stable
+
+    ReleaseStatus:
+      type: string
+      enum: [draft, published, yanked]
+
+    AppUpdateConfig:
+      type: object
+      description: 存储在 apps.update_config_json 中的应用级远程更新全局策略
+      properties:
+        default_channel:
+          $ref: "#/components/schemas/ReleaseChannel"
+        force_min_version:
+          type: [string, "null"]
+          description: 低于该版本的客户端将被标记强制更新
+          example: "1.2.0"
+        renewal_url:
+          type: [string, "null"]
+          format: uri
+          description: 超出 updates_until 时引导用户续费更新权的收银页链接
+        manifest_ttl_secs:
+          type: integer
+          minimum: 300
+          maximum: 86400
+          default: 3600
+
+    ReleaseArtifact:
+      type: object
+      required: [urls, sha256, size_bytes]
+      properties:
+        urls:
+          type: array
+          minItems: 1
+          maxItems: 5
+          description: 主备多镜像 HTTPS 下载地址（客户端按序回退）
+          items:
+            type: string
+            format: uri
+        sha256:
+          type: string
+          pattern: "^[0-9a-f]{64}$"
+          description: 安装包完整 SHA-256（64 位小写十六进制）
+        size_bytes:
+          type: integer
+          minimum: 1
+        installer_type:
+          type: string
+          maxLength: 32
+          example: nsis
+        tauri_signature:
+          type: [string, "null"]
+          description: 可选，仅 Tauri v2 Updater 兼容端点透传 minisign 签名时使用
+
+    ReleaseNode:
+      type: object
+      required:
+        - version
+        - version_code
+        - build_ts
+        - is_bridge_release
+        - mandatory
+        - release_notes
+        - published_at
+        - artifact
+      properties:
+        version:
+          type: string
+          example: "1.5.0"
+        version_code:
+          type: integer
+          minimum: 1
+          example: 10500
+        build_ts:
+          type: integer
+          description: 该发布版本的构建时间戳（10 位 Unix 秒，用于与 updates_until 比对）
+        is_bridge_release:
+          type: boolean
+        mandatory:
+          type: boolean
+        release_notes:
+          type: string
+        published_at:
+          type: integer
+        artifact:
+          $ref: "#/components/schemas/ReleaseArtifact"
+
+    LatestReleaseNotice:
+      type: object
+      required:
+        - version
+        - version_code
+        - build_ts
+        - release_notes
+        - requires_update_renewal
+      properties:
+        version:
+          type: string
+        version_code:
+          type: integer
+        build_ts:
+          type: integer
+        release_notes:
+          type: string
+        requires_update_renewal:
+          type: boolean
+          description: 为 true 表示超出当前授权 updates_until，需续费更新权后方可安装
+        renewal_url:
+          type: [string, "null"]
+
+    UpdateCheckRequest:
+      type: object
+      required: [app_id, current_version, platform]
+      properties:
+        app_id:
+          type: string
+          example: portlens
+        current_version:
+          type: string
+          example: "1.2.0"
+        current_version_code:
+          type: integer
+          minimum: 1
+          description: 可选单调构建号，优先于 SemVer 文本比较
+        current_build_ts:
+          type: integer
+          description: 客户端编译时间戳（10 位 Unix 秒）
+        platform:
+          type: string
+          pattern: "^[a-z0-9_-]{3,40}$"
+          example: windows-x64
+        channel:
+          $ref: "#/components/schemas/ReleaseChannel"
+        device_hash:
+          type: string
+          pattern: "^[0-9a-f]{64}$"
+          description: 可选，用于确定性灰度分桶与离线凭证设备一致性核验
+        token:
+          type: string
+          description: 可选，客户端当前持有的两段式离线授权凭证（用于服务端精准联动 updates_until）
+
+    UpdateManifestPayload:
+      type: object
+      required:
+        - v
+        - iss
+        - type
+        - kid
+        - app_id
+        - channel
+        - platform
+        - iat
+        - exp
+        - force_min_version
+        - eligible_release
+        - latest_release
+      properties:
+        v:
+          type: integer
+          const: 1
+        iss:
+          type: string
+          const: nomadkey
+        type:
+          type: string
+          const: update_manifest
+        kid:
+          type: string
+        app_id:
+          type: string
+        channel:
+          $ref: "#/components/schemas/ReleaseChannel"
+        platform:
+          type: string
+        iat:
+          type: integer
+        exp:
+          type: integer
+        force_min_version:
+          type: [string, "null"]
+        eligible_release:
+          oneOf:
+            - $ref: "#/components/schemas/ReleaseNode"
+            - type: "null"
+        latest_release:
+          oneOf:
+            - $ref: "#/components/schemas/LatestReleaseNotice"
+            - type: "null"
+
+    UpdateCheckResponse:
+      type: object
+      required:
+        - ok
+        - has_update
+        - force_update_required
+        - signed_manifest
+        - manifest
+        - server_ts
+      properties:
+        ok:
+          type: boolean
+          const: true
+        has_update:
+          type: boolean
+          description: 仅当 eligible_release 非空时为 true
+        force_update_required:
+          type: boolean
+          description: 当前版本低于 force_min_version 或目标跳板标记 mandatory=true 时为 true
+        signed_manifest:
+          type: string
+          description: Base64Url(ManifestBytes).Base64Url(Ed25519Signature)，客户端必须以此字段验签为准
+        manifest:
+          $ref: "#/components/schemas/UpdateManifestPayload"
+          description: 明文镜像预览（便于调试，客户端严禁跳过 signed_manifest 直接信任明文）
+        server_ts:
+          type: integer
+
+    TauriUpdateResponse:
+      type: object
+      required: [version, notes, pub_date, url, signature]
+      properties:
+        version:
+          type: string
+        notes:
+          type: string
+        pub_date:
+          type: string
+          format: date-time
+          description: RFC 3339 时间戳（由 published_at 转换）
+        url:
+          type: string
+          format: uri
+        signature:
+          type: string
+
+    ReleaseCreateInput:
+      type: object
+      required: [channel, version, version_code, build_ts, artifacts]
+      properties:
+        channel:
+          $ref: "#/components/schemas/ReleaseChannel"
+        version:
+          type: string
+          pattern: "^[0-9]+\\.[0-9]+\\.[0-9]+(?:-[0-9A-Za-z.-]+)?$"
+          example: "1.5.0"
+        version_code:
+          type: integer
+          minimum: 1
+          example: 10500
+        build_ts:
+          type: integer
+          minimum: 1
+        is_bridge_release:
+          type: boolean
+          default: false
+        min_upgrade_from:
+          type: [string, "null"]
+          default: null
+        mandatory:
+          type: boolean
+          default: false
+        rollout_percent:
+          type: integer
+          minimum: 0
+          maximum: 100
+          default: 100
+        release_notes:
+          type: string
+          maxLength: 8000
+          default: ""
+        status:
+          type: string
+          enum: [draft, published]
+          default: draft
+        artifacts:
+          type: object
+          minProperties: 1
+          description: 以 platform 为键的多平台产物映射（如 windows-x64 / darwin-arm64）
+          additionalProperties:
+            $ref: "#/components/schemas/ReleaseArtifact"
+
+    ReleasePatchInput:
+      type: object
+      properties:
+        status:
+          $ref: "#/components/schemas/ReleaseStatus"
+        rollout_percent:
+          type: integer
+          minimum: 0
+          maximum: 100
+        is_bridge_release:
+          type: boolean
+        min_upgrade_from:
+          type: [string, "null"]
+        mandatory:
+          type: boolean
+        release_notes:
+          type: string
+          maxLength: 8000
+        artifacts:
+          type: object
+          additionalProperties:
+            $ref: "#/components/schemas/ReleaseArtifact"
+
+    ReleaseAdminRecord:
+      type: object
+      required:
+        - id
+        - app_id
+        - channel
+        - version
+        - version_code
+        - build_ts
+        - is_bridge_release
+        - mandatory
+        - rollout_percent
+        - status
+        - artifacts
+        - created_at
+        - updated_at
+      properties:
+        id:
+          type: string
+        app_id:
+          type: string
+        channel:
+          $ref: "#/components/schemas/ReleaseChannel"
+        version:
+          type: string
+        version_code:
+          type: integer
+        build_ts:
+          type: integer
+        is_bridge_release:
+          type: boolean
+        min_upgrade_from:
+          type: [string, "null"]
+        mandatory:
+          type: boolean
+        rollout_percent:
+          type: integer
+        release_notes:
+          type: string
+        status:
+          $ref: "#/components/schemas/ReleaseStatus"
+        artifacts:
+          type: object
+          additionalProperties:
+            $ref: "#/components/schemas/ReleaseArtifact"
+        published_at:
+          type: [integer, "null"]
+        created_at:
+          type: integer
+        updated_at:
+          type: integer
