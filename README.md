@@ -157,34 +157,22 @@ pnpm dev:web
 
 ```bash
 # 先预览全流程（不改动远端）
-python deploy_cloudflare.py --cf-env production --domain license.yourdomain.com --auto-init --dry-run
+python deploy_cloudflare.py --domain license.yourdomain.com --dry-run
 
-# 首次发布（零明文 .env.production）：内存生成 3 大核心密钥 -> 直推 Cloudflare Secrets -> 本机保存 AES-256-GCM 加密保险箱
-python deploy_cloudflare.py \
-  --cf-env production \
-  --domain license.yourdomain.com \
-  --auto-init \
-  --yes \
-  --health-url https://license.yourdomain.com/health
+# 首次发布 & 后续迭代升级（只需传 --domain，其余全走安全默认：production 环境、自动建库/复用并回写 wrangler.toml、自动建表迁移、首次自动生密并本机加密保存、自动按 https://<domain>/health 探活）
+python deploy_cloudflare.py --domain license.yourdomain.com
 ```
 
-> 后续迭代发布无需任何 `.env` 或保险箱（去掉 `--auto-init` 直接执行即可）：默认保留远端已存在的 Worker Secrets、Dashboard 变量与域名路由；跨云复用已有保险箱请使用 `--vault nomadkey-secrets.nkenc`（旧版 `--env-file .env.production --sync-secrets` 仍兼容）。
+> 后续迭代发布直接执行同一条命令即可：已绑定的 D1、远端 Worker Secrets、Dashboard 变量与域名路由全部自动保留不被覆盖（跨云复用保险箱可加 `--vault nomadkey-secrets.nkenc`；跳过探活可加 `--no-health-check`）。
 
 ### 发布至任意 Linux 服务器（Docker Compose + Caddy 自动 HTTPS）
 
 ```bash
-# 首次发布（零明文 .env.production）：自动生成密钥经 SSH 标准输入直写远端 600 权限 .env，本机仅留加密保险箱
-python deploy_server.py \
-  --host ubuntu@203.0.113.10 \
-  --key ~/.ssh/id_ed25519 \
-  --auto-init \
-  --domain license.yourdomain.com \
-  --acme-email ops@yourdomain.com \
-  --install-docker \
-  --health-url https://license.yourdomain.com/health
+# 首次发布 & 后续迭代升级（自动生密直写远端 600 .env、自动启用 Caddy HTTPS 与 https://<domain>/health 探活；未装 Docker 可加 --install-docker）
+python deploy_server.py --host ubuntu@203.0.113.10 --domain license.yourdomain.com
 ```
 
-> 重复发布无需再提供 `--auto-init` / `--vault` / `--env-file`，默认保留服务器既有 `.env` 与已定制的 `deploy/Caddyfile`（仅更新镜像标签，不覆盖生产密钥或域名配置；如需主动覆写请显式传入 `--overwrite-env` / `--overwrite-caddyfile` / `--overwrite-domain`）。
+> 重复发布直接执行同一条命令即可，默认保留服务器既有 `.env` 与已定制的 `deploy/Caddyfile`（仅更新镜像标签，不覆盖生产密钥或域名配置；如需主动覆写请显式传入 `--overwrite-env` / `--overwrite-caddyfile` / `--overwrite-domain`）。
 
 ### GitHub Actions 自动化打包与发布
 

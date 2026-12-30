@@ -69,7 +69,7 @@ NomadKey 生产环境强制要求以下 **3 个核心随机密钥**，请先了�
 
 **不再需要手写或长期在本地留存明文 `.env.production`！**你有两种零明文方式：
 
-1. **方式一（最简 · 首次部署时直接追加 `--auto-init`）**：部署脚本会在内存中随机生成上述 3 个强密钥，直接推入 Cloudflare Secrets 或通过 SSH 标准输入直写远端 `600` 权限 `.env`，并在本机加密保存为 `nomadkey-secrets.nkenc`（`scrypt + AES-256-GCM`），**本机全程不落地任何明文 `.env`**。后续升级直接部署，连保险箱都不必提供。
+1. **方式一（最简 · 首次直接运行发布脚本即可）**：发布脚本默认自动检测——若云端/服务器尚未初始化密钥，会在内存中随机生成上述 3 个强密钥，直接推入 Cloudflare Secrets 或经 SSH 标准输入直写远端 `600` 权限 `.env`，并在本机加密保存为 `nomadkey_secrets_<时间>.nkenc`（`scrypt + AES-256-GCM`），**本机全程不落地任何明文 `.env`**。后续升级直接执行同一条命令，已有线上密钥自动保留。
 2. **方式二（提前离线生成加密保险箱，再用 `--vault` 复用）**：
    ```bash
    # 在本机生成 3 个核心密钥并加密封装进 nomadkey-secrets.nkenc（只提示一次口令，不写明文）
@@ -91,69 +91,53 @@ NomadKey 生产环境强制要求以下 **3 个核心随机密钥**，请先了�
 
 单个 Worker 同时托管全部 `/api/*`、`/p/*`、`/health` 与前端 `/`、`/portal`、`/admin`（**无需 Cloudflare Pages，也无需 `npm install`**）。
 
-### 第 1 步：安装并登录 Wrangler（需 Node.js >= 20）
+### 方式 A1（最简推荐 · 只需传 `--domain`，其余全自动默认）
+无需手动创建 D1、无需手改 `wrangler.toml`、无需准备 `.env.production`、无需再拼 `--cf-env` / `--auto-init` / `--yes` / `--health-url`：
+
 ```bash
+# 1. 安装并登录 Wrangler（仅首次需执行一次，需 Node.js >= 20）
 npm install -g wrangler@4
 wrangler login
+
+# 2. 一条命令完成首次上线与后续迭代升级（其余全走安全默认值）：
+#    - 默认 --cf-env production
+#    - 自动查找/新建 D1 并回写 wrangler.toml + 自动确认建表迁移
+#    - 首次自动在内存生成 3 大核心密钥直推 Cloudflare 并本机加密保存 .nkenc（已有则保留不覆盖）
+#    - 自动绑定自定义域名并自动按 https://<domain>/health 执行探活
+python deploy_cloudflare.py --domain license.yourdomain.com
 ```
 
-### 第 2 步：创建 D1 数据库并填写 `database_id`
-```bash
-wrangler d1 create nomadkey-db
-```
-复制命令输出的 `database_id`，编辑 `deploy/wrangler.toml`，将两处占位的 `00000000-0000-0000-0000-000000000000` 替换为真实 ID。
+> - **已有同名 D1 不会重复新建**：若云端已存在 `nomadkey-db`（或升级到新版 Release 压缩包时 `wrangler.toml` 回到占位符），脚本会自动发现云端同名库并回写绑定其真实 `database_id`；若 `wrangler.toml` 已填好真实 `database_id`，则严格保留绝不覆盖。
+> - **可选进阶参数**：指定建库区域 `--d1-location apac`；跳过自动探活 `--no-health-check`；跨云复用已有保险箱 `--vault nomadkey-secrets.nkenc`；兼容旧版 `--env-file .env.production`；禁用自动建库/自动生密分别用 `--no-auto-create-db` / `--no-auto-init`。
 
-### 第 3 步：应用数据库初始化迁移
-```bash
-wrangler d1 migrations apply nomadkey-db \
-  --remote \
-  --config deploy/wrangler.toml \
-  --env production \
-  -y
-```
+### 方式 A2（无 Python 环境 · 纯手动 Wrangler 逐条命令）
 
-### 第 4 步：写入生产必填 Secrets（加密托管在 Cloudflare）
-```bash
-wrangler secret put NOMADKEY_MASTER_KEK --config deploy/wrangler.toml --env production
-wrangler secret put NOMADKEY_ADMIN_PASSPHRASE --config deploy/wrangler.toml --env production
-wrangler secret put NOMADKEY_ADMIN_SESSION_SECRET --config deploy/wrangler.toml --env production
-```
-> 按需可继续用 `wrangler secret put <变量名>` 注入邮件网关（`NOMADKEY_MAIL_API_URL` / `NOMADKEY_MAIL_API_KEY` / `NOMADKEY_MAIL_FROM`）、公链 RPC（`NOMADKEY_BSC_RPC_URL` 等）、Webhook 密钥或 `NOMADKEY_EMBED_ORIGINS`。
+1. **创建 D1 数据库并填写 `database_id`**：
+   ```bash
+   wrangler d1 create nomadkey-db
+   ```
+   复制输出的 `database_id`，编辑 `deploy/wrangler.toml` 替换占位的 `00000000-0000-0000-0000-000000000000`。
 
-### 第 5 步：一键发布并绑定自定义域名
-> 前提：域名已托管在当前 Cloudflare 账号 DNS 下。
+2. **应用数据库初始化迁移**：
+   ```bash
+   wrangler d1 migrations apply nomadkey-db --remote --config deploy/wrangler.toml --env production -y
+   ```
 
-- **方式 A1（推荐 · 一键脚本，零明文 `.env.production`，内置 D1 备份、Secret 无痕注入与 `/health` 探活）**：
-  ```bash
-  # 首次发布：--auto-init 在内存生成 3 个核心密钥 -> 直推 Cloudflare Secrets -> 本机仅留加密保险箱 nomadkey-secrets.nkenc
-  python deploy_cloudflare.py \
-    --cf-env production \
-    --domain license.yourdomain.com \
-    --auto-init \
-    --yes \
-    --health-url https://license.yourdomain.com/health
+3. **写入 3 个生产必填 Secrets**（按需可继续写入邮件、公链 RPC、Webhook 或 `NOMADKEY_EMBED_ORIGINS`）：
+   ```bash
+   wrangler secret put NOMADKEY_MASTER_KEK --config deploy/wrangler.toml --env production
+   wrangler secret put NOMADKEY_ADMIN_PASSPHRASE --config deploy/wrangler.toml --env production
+   wrangler secret put NOMADKEY_ADMIN_SESSION_SECRET --config deploy/wrangler.toml --env production
+   ```
 
-  # 后续迭代升级（零密钥参数，云端已生效 Secrets 与域名路由自动保留，绝不覆盖）
-  python deploy_cloudflare.py \
-    --cf-env production \
-    --domain license.yourdomain.com \
-    --yes \
-    --health-url https://license.yourdomain.com/health
-  ```
-  > 若已有提前生成的 `.nkenc` 保险箱，可将 `--auto-init` 换为 `--vault nomadkey-secrets.nkenc`；旧版 `--env-file .env.production --sync-secrets` 仍完整兼容。
-- **方式 A2（纯 Wrangler 命令，无 Python 环境）**：
-  ```bash
-  wrangler deploy \
-    --config deploy/wrangler.toml \
-    --env production \
-    --keep-vars \
-    --domain license.yourdomain.com
-  ```
+4. **发布 Worker 并绑定自定义域名**：
+   ```bash
+   wrangler deploy --config deploy/wrangler.toml --env production --keep-vars --domain license.yourdomain.com
+   ```
 
 ### 后续版本无损升级（Cloudflare）
-1. 备份你当前已填好真实 `database_id` 的 `deploy/wrangler.toml`；
-2. 下载新版 `nomadkey-vX.Y.Z-dist.tar.gz` 解压覆盖旧文件，还原你的 `deploy/wrangler.toml`；
-3. 如有新增 SQL 迁移，再跑一次 `wrangler d1 migrations apply ...`，然后执行上面的 `wrangler deploy --keep-vars` 即可（**已有 D1 数据与全部 Secrets 完全保留，不会丢失**）。
+- **使用 `deploy_cloudflare.py`**：直接解压新版 `nomadkey-vX.Y.Z-dist.tar.gz`，运行 `python deploy_cloudflare.py --domain license.yourdomain.com` 即可——脚本会自动发现并绑定你云端既有的 `nomadkey-db`、补跑新增迁移、保留所有 Secrets 与域名路由并自动探活。
+- **纯手动 Wrangler**：保留你之前填好 `database_id` 的 `deploy/wrangler.toml`，执行迁移后运行 `wrangler deploy --keep-vars` 即可。
 
 ---
 
@@ -161,27 +145,14 @@ wrangler secret put NOMADKEY_ADMIN_SESSION_SECRET --config deploy/wrangler.toml 
 
 适合任意已安装 Docker & Docker Compose v2 的 Linux VPS（1 核 512 MB 内存即可流畅运行）。
 
-### 方式 B0（推荐 · 本机一键 SSH 远程发布，零本地 `.env.production`，自动 WAL 热备与保留既有配置）
-在你的本地电脑解压发布包后，执行一条命令即可完成密钥生成与加密保存、上传、备份、建容器与探活（**无需手写 `.env.production`**）：
+### 方式 B0（推荐 · 本机一键 SSH 远程发布，只需 `--host` 与 `--domain`，其余全自动默认）
+在你的本地电脑解压发布包后，执行一条命令即可完成（首次自动生成加密密钥经 SSH 直写远端 `600` `.env`、自动启用内置 Caddy HTTPS 与 `https://<domain>/health` 探活；后续升级直接复跑同命令，自动 WAL 热备并保留远端 `.env` 与 `Caddyfile`）：
 
 ```bash
-# 首次发布：--auto-init 在内存生成密钥 -> SSH 标准输入直写远端 600 权限 .env -> 本机仅落盘加密保险箱
-python deploy_server.py \
-  --host ubuntu@203.0.113.10 \
-  --key ~/.ssh/id_ed25519 \
-  --auto-init \
-  --domain license.yourdomain.com \
-  --acme-email ops@yourdomain.com \
-  --install-docker \
-  --health-url https://license.yourdomain.com/health
-
-# 后续版本升级：无需提供任何密钥或保险箱（远端已有 .env 与 Caddyfile 自动保留）
-python deploy_server.py \
-  --host ubuntu@203.0.113.10 \
-  --key ~/.ssh/id_ed25519 \
-  --health-url https://license.yourdomain.com/health
+# 首次发布 & 后续版本升级（如远端未装 Docker 可追加 --install-docker；如需指定证书邮箱可追加 --acme-email）
+python deploy_server.py --host ubuntu@203.0.113.10 --domain license.yourdomain.com
 ```
-> 若复用已有加密保险箱（如从 Cloudflare 迁至 VPS 时保持相同 KEK），将 `--auto-init` 换为 `--vault nomadkey-secrets.nkenc` 即可；旧版 `--env-file .env.production` 仍完整兼容。
+> 若复用已有加密保险箱（如从 Cloudflare 迁至 VPS 时保持相同 KEK），追加 `--vault nomadkey-secrets.nkenc` 即可；旧版 `--env-file .env.production` 仍完整兼容。
 
 ### 如直接在服务器本机手动部署：
 ### 第 1 步：准备环境变量与数据目录权限
