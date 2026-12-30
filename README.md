@@ -157,34 +157,34 @@ pnpm dev:web
 
 ```bash
 # 先预览全流程（不改动远端）
-python deploy_cloudflare.py --cf-env production --domain license.yourdomain.com --dry-run --sync-secrets
+python deploy_cloudflare.py --cf-env production --domain license.yourdomain.com --auto-init --dry-run
 
-# 首次发布：审计 -> 构建前端 -> 备份D1 -> 应用迁移 -> 无痕补齐Secret -> 部署一体化Worker + 绑定自定义域名 -> 探活
+# 首次发布（零明文 .env.production）：内存生成 3 大核心密钥 -> 直推 Cloudflare Secrets -> 本机保存 AES-256-GCM 加密保险箱
 python deploy_cloudflare.py \
   --cf-env production \
-  --env-file .env.production \
   --domain license.yourdomain.com \
-  --sync-secrets \
+  --auto-init \
   --yes \
   --health-url https://license.yourdomain.com/health
 ```
 
-> 后续迭代发布直接复用同命令即可：默认保留远端已存在的 Worker Secrets、Dashboard 变量与域名路由（仅在显式传入 `--overwrite-secrets` / `--overwrite-domain` 时才覆盖）。
+> 后续迭代发布无需任何 `.env` 或保险箱（去掉 `--auto-init` 直接执行即可）：默认保留远端已存在的 Worker Secrets、Dashboard 变量与域名路由；跨云复用已有保险箱请使用 `--vault nomadkey-secrets.nkenc`（旧版 `--env-file .env.production --sync-secrets` 仍兼容）。
 
 ### 发布至任意 Linux 服务器（Docker Compose + Caddy 自动 HTTPS）
 
 ```bash
+# 首次发布（零明文 .env.production）：自动生成密钥经 SSH 标准输入直写远端 600 权限 .env，本机仅留加密保险箱
 python deploy_server.py \
   --host ubuntu@203.0.113.10 \
   --key ~/.ssh/id_ed25519 \
-  --env-file .env.production \
+  --auto-init \
   --domain license.yourdomain.com \
   --acme-email ops@yourdomain.com \
   --install-docker \
   --health-url https://license.yourdomain.com/health
 ```
 
-> 重复发布默认保留服务器既有 `.env` 与已定制的 `deploy/Caddyfile`（仅更新镜像标签，不覆盖生产密钥或域名配置；如需主动覆写请显式传入 `--overwrite-env` / `--overwrite-caddyfile` / `--overwrite-domain`）。
+> 重复发布无需再提供 `--auto-init` / `--vault` / `--env-file`，默认保留服务器既有 `.env` 与已定制的 `deploy/Caddyfile`（仅更新镜像标签，不覆盖生产密钥或域名配置；如需主动覆写请显式传入 `--overwrite-env` / `--overwrite-caddyfile` / `--overwrite-domain`）。
 
 ### GitHub Actions 自动化打包与发布
 
@@ -195,6 +195,10 @@ python deploy_server.py \
 
 | 运维场景 | 执行命令示例 |
 | :--- | :--- |
+| **生成核心密钥加密保险箱**（零明文落盘，支持 `--vault` 复用） | `python ops.py init-secrets --vault nomadkey-secrets.nkenc` |
+| **终端内存解密查看保险箱**（解决 Cloudflare Secrets 只写不可读） | `python ops.py open-vault nomadkey-secrets.nkenc` |
+| **计算 8 位单向安全指纹**（与 `/admin -> 安全与审计` 核对一致性） | `python ops.py fingerprint --vault nomadkey-secrets.nkenc` |
+| **SSH 查看远端 VPS 密钥**（默认脱敏 + 指纹，`--reveal` 才显明文） | `python ops.py show-secrets --host ubuntu@203.0.113.10` |
 | **全链路体检**（证书到期、`/health`、磁盘与 SQLite 完整性） | `python ops.py doctor --url https://license.yourdomain.com/health --host ubuntu@203.0.113.10` |
 | **加密冷备与轮转**（D1 导出或 VPS WAL 热备 + AES-256-GCM 加密） | `python ops.py backup --mode cloudflare --encrypt-key-env NOMADKEY_BACKUP_KEY --keep 14` |
 | **D1 正向迁往自建服务器** | `python ops.py migrate-db --host ubuntu@203.0.113.10 --d1-name nomadkey-db` |

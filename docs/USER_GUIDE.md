@@ -62,9 +62,9 @@ cp .env.example .env
 
 | 变量名 | 必填性 | 说明 |
 | :--- | :---: | :--- |
-| `NOMADKEY_MASTER_KEK` | **生产必填** | 64 位十六进制（32 字节）主加密密钥，用于 AES-256-GCM 信封加密各应用 Ed25519 私钥。跨云迁移时两端必须保持一致。 |
-| `NOMADKEY_ADMIN_PASSPHRASE` | **生产必填** | 管理控制台登录主口令（生产环境建议 >= 12 位强口令；本地演示默认 `nomadkey-admin`）。 |
-| `NOMADKEY_ADMIN_SESSION_SECRET` | **生产必填** | HttpOnly 登录会话 Cookie 的 HMAC 签名密钥（生产环境 >= 16 位）。 |
+| `NOMADKEY_MASTER_KEK` | **生产必填** | 64 位十六进制（32 字节）主加密密钥，用于 `AES-256-GCM` 信封加密各应用 Ed25519 私钥、TOTP 密钥与通道 Webhook 密钥。**必须离线备份且严禁直接手改覆盖**（跨云迁移两端必须一致；轮换需走 `ops.py rotate-kek`）。 |
+| `NOMADKEY_ADMIN_PASSPHRASE` | **生产必填** | `/admin` 管理控制台登录主口令（生产环境 `>= 12` 位强口令；本地演示默认 `nomadkey-admin`；随时可安全修改）。 |
+| `NOMADKEY_ADMIN_SESSION_SECRET` | **生产必填** | `/admin` `HttpOnly` 登录会话 Cookie 的 `HMAC-SHA256` 签名密钥（生产环境 `>= 16` 位；随时可换，更换后已有管理会话立即失效需重登）。 |
 | `NOMADKEY_ADMIN_TOTP_SECRET` | 可选 | 锁定开启 TOTP 二次验证的 Base32 密钥；留空时支持首次登录在网页端扫码绑定并加密落库。 |
 | `NOMADKEY_CORS_ORIGINS` | 生产推荐 | 允许跨域携带管理 Cookie 的前端 Origin 白名单（逗号分隔）。 |
 | `NOMADKEY_EMBED_ORIGINS` | 可选 | 允许通过 `<iframe src="...?embed=1">` 嵌入收银台的第三方宿主域名白名单（默认留空禁止跨站嵌入；跨站内嵌需同步放行 [`web/public/_headers`](../web/public/_headers) 或反向代理中的 `frame-ancestors`）。 |
